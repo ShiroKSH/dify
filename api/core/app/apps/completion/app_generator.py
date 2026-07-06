@@ -106,7 +106,7 @@ class CompletionAppGenerator(MessageBasedAppGenerator):
 
             # validate config
             override_model_config_dict = CompletionAppConfigManager.config_validate(
-                tenant_id=app_model.tenant_id, config=args.get("model_config", {})
+                session=session, tenant_id=app_model.tenant_id, config=args.get("model_config", {})
             )
 
         # parse files

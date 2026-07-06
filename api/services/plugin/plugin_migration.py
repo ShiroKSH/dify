@@ -383,7 +383,7 @@ class PluginMigration:
             installed_plugins_ids = [plugin.plugin_id for plugin in installed_plugins]
             # at most 64 plugins one batch
             for i in range(0, len(plugin_ids), 64):
-                batch_plugin_ids = plugin_ids[i : i + 64]
+                batch_plugin_ids = plugin_ids[i: i + 64]
                 batch_plugin_identifiers = [
                     plugins["plugins"][plugin_id]
                     for plugin_id in batch_plugin_ids
@@ -453,7 +453,7 @@ class PluginMigration:
         )
 
     @classmethod
-    def install_rag_pipeline_plugins(cls, extracted_plugins: str, output_file: str, workers: int = 100) -> None:
+    def install_rag_pipeline_plugins(cls, session: Session, extracted_plugins: str, output_file: str, workers: int = 100) -> None:
         """
         Install rag pipeline plugins.
         """
@@ -482,7 +482,7 @@ class PluginMigration:
                 installed_plugins_ids = [plugin.plugin_id for plugin in installed_plugins]
                 # at most 64 plugins one batch
                 for i in range(0, len(plugin_ids), 64):
-                    batch_plugin_ids = list(plugin_ids.keys())[i : i + 64]
+                    batch_plugin_ids = list(plugin_ids.keys())[i: i + 64]
                     batch_plugin_identifiers = [
                         plugin_ids[plugin_id]
                         for plugin_id in batch_plugin_ids
@@ -500,7 +500,8 @@ class PluginMigration:
         total_failed_tenant = 0
         while True:
             # paginate
-            tenants = paginate_query(sa.select(Tenant).order_by(Tenant.created_at.desc()), page=page, per_page=100)
+            tenants = paginate_query(sa.select(Tenant).order_by(
+                Tenant.created_at.desc()), session=session, page=page, per_page=100)
             if tenants.items is None or len(tenants.items) == 0:
                 break
 
@@ -582,7 +583,7 @@ class PluginMigration:
 
         # at most 8 plugins one batch
         for i in range(0, len(plugin_identifiers_map), 8):
-            batch_plugin_ids = list(plugin_identifiers_map.keys())[i : i + 8]
+            batch_plugin_ids = list(plugin_identifiers_map.keys())[i: i + 8]
             batch_plugin_identifiers = [plugin_identifiers_map[plugin_id] for plugin_id in batch_plugin_ids]
 
             try:

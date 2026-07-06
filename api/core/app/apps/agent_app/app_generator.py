@@ -24,6 +24,7 @@ from typing import Any, Literal
 from flask import Flask, current_app
 from pydantic import JsonValue
 from sqlalchemy import and_, or_, select
+from sqlalchemy.orm import Session
 
 from clients.agent_backend import AgentBackendRunEventAdapter
 from clients.agent_backend.factory import create_agent_backend_run_client
@@ -407,6 +408,7 @@ class AgentAppGenerator(MessageBasedAppGenerator):
     def _generate_worker(
         self,
         *,
+        session: Session,
         flask_app: Flask,
         context: contextvars.Context,
         application_generate_entity: AgentAppGenerateEntity,
@@ -441,6 +443,7 @@ class AgentAppGenerator(MessageBasedAppGenerator):
                     if app_model is None:
                         raise AgentAppGeneratorError("App not found")
                     handled, query = self._run_input_guards(
+                        session=session,
                         application_generate_entity=application_generate_entity,
                         app_model=app_model,
                         message=message,
@@ -513,6 +516,7 @@ class AgentAppGenerator(MessageBasedAppGenerator):
     def _run_input_guards(
         self,
         *,
+        session: Session,
         application_generate_entity: AgentAppGenerateEntity,
         app_model: App,
         message: Message,
@@ -554,6 +558,7 @@ class AgentAppGenerator(MessageBasedAppGenerator):
         # annotation reply: a matching annotation answers the turn deterministically.
         if query:
             annotation_reply = AnnotationReplyFeature().query(
+                session=session,
                 app_record=app_model,
                 message=message,
                 query=query,

@@ -10,6 +10,8 @@ from typing import Any
 
 from flask import Flask, current_app
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.orm import Session
+
 from sqlalchemy.orm.exc import ObjectDeletedError
 
 from configs import dify_config
@@ -54,30 +56,30 @@ class IndexingRunner:
     def _get_model_manager(tenant_id: str) -> ModelManager:
         return ModelManager.for_tenant(tenant_id=tenant_id)
 
-    def _handle_indexing_error(self, document_id: str, error: Exception) -> None:
+    def _handle_indexing_error(self, session: Session, document_id: str, error: Exception) -> None:
         """Handle indexing errors by updating document status."""
         logger.exception("consume document failed")
-        document = db.session.get(DatasetDocument, document_id)
+        document = session.get(DatasetDocument, document_id)
         if document:
             document.indexing_status = IndexingStatus.ERROR
             error_message = getattr(error, "description", str(error))
             document.error = str(error_message)
             document.stopped_at = naive_utc_now()
-            db.session.commit()
+            session.flush()
 
-    def run(self, dataset_documents: list[DatasetDocument]):
+    def run(self, session: Session, dataset_documents: list[DatasetDocument]):
         """Run the indexing process."""
         for dataset_document in dataset_documents:
             document_id = dataset_document.id
             try:
                 # Re-query the document to ensure it's bound to the current session
-                requeried_document = db.session.get(DatasetDocument, document_id)
+                requeried_document = session.get(DatasetDocument, document_id)
                 if not requeried_document:
                     logger.warning("Document not found, skipping document id: %s", document_id)
                     continue
 
                 # get dataset
-                dataset = db.session.get(Dataset, requeried_document.dataset_id)
+                dataset = session.get(Dataset, requeried_document.dataset_id)
 
                 if not dataset:
                     raise ValueError("no dataset found")
@@ -85,20 +87,21 @@ class IndexingRunner:
                 stmt = select(DatasetProcessRule).where(
                     DatasetProcessRule.id == requeried_document.dataset_process_rule_id
                 )
-                processing_rule = db.session.scalar(stmt)
+                processing_rule = session.scalar(stmt)
                 if not processing_rule:
                     raise ValueError("no process rule found")
                 index_type = requeried_document.doc_form
                 index_processor = IndexProcessorFactory(index_type).init_index_processor()
                 # extract
-                text_docs = self._extract(index_processor, requeried_document, processing_rule.to_dict())
+                text_docs = self._extract(session, index_processor, requeried_document, processing_rule.to_dict())
 
                 # transform
-                current_user = db.session.get(Account, requeried_document.created_by)
+                current_user = session.get(Account, requeried_document.created_by)
                 if not current_user:
                     raise ValueError("no current user found")
                 current_user.set_tenant_id(dataset.tenant_id)
                 documents = self._transform(
+                    session,
                     index_processor,
                     dataset,
                     text_docs,
@@ -107,10 +110,11 @@ class IndexingRunner:
                     current_user=current_user,
                 )
                 # save segment
-                self._load_segments(dataset, requeried_document, documents)
+                self._load_segments(session, dataset, requeried_document, documents)
 
                 # load
                 self._load(
+                    session=session,
                     index_processor=index_processor,
                     dataset=dataset,
                     dataset_document=requeried_document,
@@ -119,30 +123,30 @@ class IndexingRunner:
             except DocumentIsPausedError:
                 raise DocumentIsPausedError(f"Document paused, document id: {document_id}")
             except ProviderTokenNotInitError as e:
-                self._handle_indexing_error(document_id, e)
+                self._handle_indexing_error(session, document_id, e)
             except ObjectDeletedError:
                 logger.warning("Document deleted, document id: %s", document_id)
             except Exception as e:
-                self._handle_indexing_error(document_id, e)
+                self._handle_indexing_error(session, document_id, e)
 
-    def run_in_splitting_status(self, dataset_document: DatasetDocument):
+    def run_in_splitting_status(self, session: Session, dataset_document: DatasetDocument):
         """Run the indexing process when the index_status is splitting."""
         document_id = dataset_document.id
         try:
             # Re-query the document to ensure it's bound to the current session
-            requeried_document = db.session.get(DatasetDocument, document_id)
+            requeried_document = session.get(DatasetDocument, document_id)
             if not requeried_document:
                 logger.warning("Document not found: %s", document_id)
                 return
 
             # get dataset
-            dataset = db.session.get(Dataset, requeried_document.dataset_id)
+            dataset = session.get(Dataset, requeried_document.dataset_id)
 
             if not dataset:
                 raise ValueError("no dataset found")
 
             # get exist document_segment list and delete
-            document_segments = db.session.scalars(
+            document_segments = session.scalars(
                 select(DocumentSegment).where(
                     DocumentSegment.dataset_id == dataset.id,
                     DocumentSegment.document_id == requeried_document.id,
@@ -150,28 +154,29 @@ class IndexingRunner:
             ).all()
 
             for document_segment in document_segments:
-                db.session.delete(document_segment)
+                session.delete(document_segment)
                 if requeried_document.doc_form == IndexStructureType.PARENT_CHILD_INDEX:
                     # delete child chunks
-                    db.session.execute(delete(ChildChunk).where(ChildChunk.segment_id == document_segment.id))
-            db.session.commit()
+                    session.execute(delete(ChildChunk).where(ChildChunk.segment_id == document_segment.id))
+            session.flush()
             # get the process rule
             stmt = select(DatasetProcessRule).where(DatasetProcessRule.id == requeried_document.dataset_process_rule_id)
-            processing_rule = db.session.scalar(stmt)
+            processing_rule = session.scalar(stmt)
             if not processing_rule:
                 raise ValueError("no process rule found")
 
             index_type = requeried_document.doc_form
             index_processor = IndexProcessorFactory(index_type).init_index_processor()
             # extract
-            text_docs = self._extract(index_processor, requeried_document, processing_rule.to_dict())
+            text_docs = self._extract(session, index_processor, requeried_document, processing_rule.to_dict())
 
             # transform
-            current_user = db.session.get(Account, requeried_document.created_by)
+            current_user = session.get(Account, requeried_document.created_by)
             if not current_user:
                 raise ValueError("no current user found")
             current_user.set_tenant_id(dataset.tenant_id)
             documents = self._transform(
+                session,
                 index_processor,
                 dataset,
                 text_docs,
@@ -180,10 +185,11 @@ class IndexingRunner:
                 current_user=current_user,
             )
             # save segment
-            self._load_segments(dataset, requeried_document, documents)
+            self._load_segments(session, dataset, requeried_document, documents)
 
             # load
             self._load(
+                session=session,
                 index_processor=index_processor,
                 dataset=dataset,
                 dataset_document=requeried_document,
@@ -192,28 +198,28 @@ class IndexingRunner:
         except DocumentIsPausedError:
             raise DocumentIsPausedError(f"Document paused, document id: {document_id}")
         except ProviderTokenNotInitError as e:
-            self._handle_indexing_error(document_id, e)
+            self._handle_indexing_error(session, document_id, e)
         except Exception as e:
-            self._handle_indexing_error(document_id, e)
+            self._handle_indexing_error(session, document_id, e)
 
-    def run_in_indexing_status(self, dataset_document: DatasetDocument):
+    def run_in_indexing_status(self, session: Session, dataset_document: DatasetDocument):
         """Run the indexing process when the index_status is indexing."""
         document_id = dataset_document.id
         try:
             # Re-query the document to ensure it's bound to the current session
-            requeried_document = db.session.get(DatasetDocument, document_id)
+            requeried_document = session.get(DatasetDocument, document_id)
             if not requeried_document:
                 logger.warning("Document not found: %s", document_id)
                 return
 
             # get dataset
-            dataset = db.session.get(Dataset, requeried_document.dataset_id)
+            dataset = session.get(Dataset, requeried_document.dataset_id)
 
             if not dataset:
                 raise ValueError("no dataset found")
 
             # get exist document_segment list and delete
-            document_segments = db.session.scalars(
+            document_segments = session.scalars(
                 select(DocumentSegment).where(
                     DocumentSegment.dataset_id == dataset.id,
                     DocumentSegment.document_id == requeried_document.id,
@@ -255,6 +261,7 @@ class IndexingRunner:
             index_type = requeried_document.doc_form
             index_processor = IndexProcessorFactory(index_type).init_index_processor()
             self._load(
+                session=session,
                 index_processor=index_processor,
                 dataset=dataset,
                 dataset_document=requeried_document,
@@ -263,12 +270,13 @@ class IndexingRunner:
         except DocumentIsPausedError:
             raise DocumentIsPausedError(f"Document paused, document id: {document_id}")
         except ProviderTokenNotInitError as e:
-            self._handle_indexing_error(document_id, e)
+            self._handle_indexing_error(session, document_id, e)
         except Exception as e:
-            self._handle_indexing_error(document_id, e)
+            self._handle_indexing_error(session, document_id, e)
 
     def indexing_estimate(
         self,
+        session: Session,
         tenant_id: str,
         extract_settings: list[ExtractSetting],
         tmp_processing_rule: Mapping[str, Any],
@@ -289,7 +297,7 @@ class IndexingRunner:
 
         embedding_model_instance = None
         if dataset_id:
-            dataset = db.session.get(Dataset, dataset_id)
+            dataset = session.get(Dataset, dataset_id)
             if not dataset:
                 raise ValueError("Dataset not found.")
             if IndexTechniqueType.HIGH_QUALITY in {dataset.indexing_technique, indexing_technique}:
@@ -331,6 +339,7 @@ class IndexingRunner:
             text_docs = index_processor.extract(extract_setting, process_rule_mode=tmp_processing_rule["mode"])
             # Cleaning and segmentation
             documents = index_processor.transform(
+                session,
                 text_docs,
                 current_user=None,
                 embedding_model_instance=embedding_model_instance,
@@ -357,7 +366,7 @@ class IndexingRunner:
                 image_upload_file_ids = get_image_upload_file_ids(document.page_content)
                 for upload_file_id in image_upload_file_ids:
                     stmt = select(UploadFile).where(UploadFile.id == upload_file_id)
-                    image_file = db.session.scalar(stmt)
+                    image_file = session.scalar(stmt)
                     if image_file is None:
                         continue
                     try:
@@ -368,11 +377,11 @@ class IndexingRunner:
                                           image_upload_file_is: %s",
                             upload_file_id,
                         )
-                    db.session.delete(image_file)
+                    session.delete(image_file)
                     deleted_preview_images = True
 
         if deleted_preview_images:
-            db.session.commit()
+            session.flush()
 
         if doc_form and doc_form == "qa_model":
             return IndexingEstimate(total_segments=total_segments * 20, qa_preview=qa_preview_texts, preview=[])
@@ -387,7 +396,7 @@ class IndexingRunner:
         return IndexingEstimate(total_segments=total_segments, preview=preview_texts)
 
     def _extract(
-        self, index_processor: BaseIndexProcessor, dataset_document: DatasetDocument, process_rule: Mapping[str, Any]
+            self, session: Session, index_processor: BaseIndexProcessor, dataset_document: DatasetDocument, process_rule: Mapping[str, Any]
     ) -> list[Document]:
         data_source_info = dataset_document.data_source_info_dict
         text_docs = []
@@ -396,7 +405,7 @@ class IndexingRunner:
                 if not data_source_info or "upload_file_id" not in data_source_info:
                     raise ValueError("no upload file found")
                 stmt = select(UploadFile).where(UploadFile.id == data_source_info["upload_file_id"])
-                file_detail = db.session.scalars(stmt).one_or_none()
+                file_detail = session.scalars(stmt).one_or_none()
 
                 if file_detail:
                     extract_setting = ExtractSetting(
@@ -454,6 +463,7 @@ class IndexingRunner:
                 return []
         # update document status to splitting
         self._update_document_index_status(
+            session=session,
             document_id=dataset_document.id,
             after_indexing_status=IndexingStatus.SPLITTING,
             extra_update_params={
@@ -572,6 +582,7 @@ class IndexingRunner:
 
     def _load(
         self,
+        session: Session,
         index_processor: BaseIndexProcessor,
         dataset: Dataset,
         dataset_document: DatasetDocument,
@@ -624,6 +635,7 @@ class IndexingRunner:
                     futures.append(
                         executor.submit(
                             self._process_chunk,
+                            session,
                             current_app._get_current_object(),  # type: ignore
                             index_processor,
                             chunk_documents,
@@ -645,6 +657,7 @@ class IndexingRunner:
 
         # update document status to completed
         self._update_document_index_status(
+            session=session,
             document_id=dataset_document.id,
             after_indexing_status=IndexingStatus.COMPLETED,
             extra_update_params={
@@ -656,16 +669,16 @@ class IndexingRunner:
         )
 
     @staticmethod
-    def _process_keyword_index(flask_app, dataset_id, document_id, documents):
+    def _process_keyword_index(session: Session, flask_app, dataset_id, document_id, documents):
         with flask_app.app_context():
-            dataset = db.session.get(Dataset, dataset_id)
+            dataset = session.get(Dataset, dataset_id)
             if not dataset:
                 raise ValueError("no dataset found")
             keyword = Keyword(dataset)
             keyword.create(documents)
             if dataset.indexing_technique != IndexTechniqueType.HIGH_QUALITY:
                 document_ids = [document.metadata["doc_id"] for document in documents]
-                db.session.execute(
+                session.execute(
                     update(DocumentSegment)
                     .where(
                         DocumentSegment.document_id == document_id,
@@ -680,10 +693,11 @@ class IndexingRunner:
                     )
                 )
 
-                db.session.commit()
+                session.flush()
 
     def _process_chunk(
         self,
+        session: Session,
         flask_app: Flask,
         index_processor: BaseIndexProcessor,
         chunk_documents: list[Document],
@@ -711,7 +725,7 @@ class IndexingRunner:
             )
 
             document_ids = [document.metadata["doc_id"] for document in chunk_documents]
-            db.session.execute(
+            session.execute(
                 update(DocumentSegment)
                 .where(
                     DocumentSegment.document_id == dataset_document.id,
@@ -726,7 +740,7 @@ class IndexingRunner:
                 )
             )
 
-            db.session.commit()
+            session.flush()
 
             return tokens
 
@@ -739,6 +753,7 @@ class IndexingRunner:
 
     @staticmethod
     def _update_document_index_status(
+        session: Session,
         document_id: str,
         after_indexing_status: IndexingStatus,
         extra_update_params: Mapping[Any, Any] | None = None,
@@ -747,7 +762,7 @@ class IndexingRunner:
         Update the document indexing status.
         """
         count = (
-            db.session.scalar(
+            session.scalar(
                 select(func.count())
                 .select_from(DatasetDocument)
                 .where(DatasetDocument.id == document_id, DatasetDocument.is_paused == True)
@@ -756,7 +771,7 @@ class IndexingRunner:
         )
         if count > 0:
             raise DocumentIsPausedError()
-        document = db.session.get(DatasetDocument, document_id)
+        document = session.get(DatasetDocument, document_id)
         if not document:
             raise DocumentIsDeletedPausedError()
 
@@ -764,21 +779,23 @@ class IndexingRunner:
 
         if extra_update_params:
             update_params.update(extra_update_params)
-        db.session.execute(update(DatasetDocument).where(DatasetDocument.id == document_id).values(update_params))  # type: ignore
-        db.session.commit()
+        session.execute(update(DatasetDocument).where(DatasetDocument.id ==
+                                                      document_id).values(update_params))  # type: ignore
+        session.flush()
 
     @staticmethod
-    def _update_segments_by_document(dataset_document_id: str, update_params: Mapping[Any, Any]):
+    def _update_segments_by_document(session: Session, dataset_document_id: str, update_params: Mapping[Any, Any]):
         """
         Update the document segment by document id.
         """
-        db.session.execute(
+        session.execute(
             update(DocumentSegment).where(DocumentSegment.document_id == dataset_document_id).values(update_params)
         )
-        db.session.commit()
+        session.commit()
 
     def _transform(
         self,
+        session: Session,
         index_processor: BaseIndexProcessor,
         dataset: Dataset,
         text_docs: list[Document],
@@ -803,6 +820,7 @@ class IndexingRunner:
                 )
 
         documents = index_processor.transform(
+            session,
             text_docs,
             current_user,
             embedding_model_instance=embedding_model_instance,
@@ -813,7 +831,7 @@ class IndexingRunner:
 
         return documents
 
-    def _load_segments(self, dataset: Dataset, dataset_document: DatasetDocument, documents: list[Document]):
+    def _load_segments(self, session: Session, dataset: Dataset, dataset_document: DatasetDocument, documents: list[Document]):
         # save node to document segment
         doc_store = DatasetDocumentStore(
             dataset=dataset, user_id=dataset_document.created_by, document_id=dataset_document.id
@@ -827,6 +845,7 @@ class IndexingRunner:
         # update document status to indexing
         cur_time = naive_utc_now()
         self._update_document_index_status(
+            session=session,
             document_id=dataset_document.id,
             after_indexing_status=IndexingStatus.INDEXING,
             extra_update_params={
@@ -838,6 +857,7 @@ class IndexingRunner:
 
         # update segment status to indexing
         self._update_segments_by_document(
+            session=session,
             dataset_document_id=dataset_document.id,
             update_params={
                 DocumentSegment.status: SegmentStatus.INDEXING,

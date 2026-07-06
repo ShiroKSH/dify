@@ -580,14 +580,14 @@ class TestAdvancedChatGenerateTaskPipeline:
         assert result is False
         assert seen == ["token"]
 
-    def test_handle_retriever_and_annotation_events(self):
+    def test_handle_retriever_and_annotation_events(self, monkeypatch: pytest.MonkeyPatch):
         pipeline = _make_pipeline()
         calls = {"retriever": 0, "annotation": 0}
 
         def _hit_retriever(event):
             calls["retriever"] += 1
 
-        def _hit_annotation(event):
+        def _hit_annotation(session, event):
             calls["annotation"] += 1
 
         pipeline._message_cycle_manager.handle_retriever_resources = _hit_retriever
@@ -595,6 +595,12 @@ class TestAdvancedChatGenerateTaskPipeline:
 
         retriever_event = QueueRetrieverResourcesEvent(retriever_resources=[])
         annotation_event = QueueAnnotationReplyEvent(message_annotation_id="ann")
+
+        @contextmanager
+        def _fake_session():
+            yield SimpleNamespace()
+
+        monkeypatch.setattr(pipeline, "_database_session", _fake_session)
 
         assert list(pipeline._handle_retriever_resources_event(retriever_event)) == []
         assert list(pipeline._handle_annotation_reply_event(annotation_event)) == []

@@ -18,12 +18,14 @@ from uuid import UUID
 from flask import Response
 from flask_restx import Resource
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 from controllers.common.schema import (
     query_params_from_model,
     query_params_from_request,
     register_response_schema_models,
 )
+from controllers.common.session import with_session
 from controllers.console import console_ns
 from controllers.console.agent.app_helpers import resolve_agent_runtime_app_model
 from controllers.console.app.wraps import get_app_model
@@ -143,11 +145,11 @@ register_response_schema_models(
 )
 
 
-def _resolve_agent_id(app_model: App, node_id: str | None) -> str | None:
+def _resolve_agent_id(session: Session, app_model: App, node_id: str | None) -> str | None:
     """Agent identity for the drive: app-bound agent, or the workflow node binding."""
     if node_id:
         return AgentComposerService.resolve_workflow_node_agent_id(
-            tenant_id=app_model.tenant_id, app_id=app_model.id, node_id=node_id
+            session=session, tenant_id=app_model.tenant_id, app_id=app_model.id, node_id=node_id
         )
     return app_model.bound_agent_id
 
@@ -282,9 +284,10 @@ class AgentDriveListApi(Resource):
     @login_required
     @account_initialization_required
     @get_app_model(mode=_WORKFLOW_APP_MODES)
-    def get(self, app_model: App):
+    @with_session(write=False)
+    def get(self, session: Session, app_model: App):
         query = query_params_from_request(AgentDriveListQuery)
-        agent_id = _resolve_agent_id(app_model, query.node_id)
+        agent_id = _resolve_agent_id(session, app_model, query.node_id)
         if not agent_id:
             return _agent_not_bound()
         try:
@@ -306,9 +309,10 @@ class AgentDriveSkillListApi(Resource):
     @login_required
     @account_initialization_required
     @get_app_model(mode=_WORKFLOW_APP_MODES)
-    def get(self, app_model: App):
+    @with_session(write=False)
+    def get(self, session: Session, app_model: App):
         query = query_params_from_request(AgentDriveListQuery)
-        agent_id = _resolve_agent_id(app_model, query.node_id)
+        agent_id = _resolve_agent_id(session, app_model, query.node_id)
         if not agent_id:
             return _agent_not_bound()
         try:
@@ -334,9 +338,10 @@ class AgentDriveSkillInspectApi(Resource):
     @login_required
     @account_initialization_required
     @get_app_model(mode=_WORKFLOW_APP_MODES)
-    def get(self, app_model: App, skill_path: str):
+    @with_session(write=False)
+    def get(self, session: Session, app_model: App, skill_path: str):
         query = query_params_from_request(AgentDriveSkillInspectQuery)
-        agent_id = _resolve_agent_id(app_model, query.node_id)
+        agent_id = _resolve_agent_id(session, app_model, query.node_id)
         if not agent_id:
             return _agent_not_bound()
         try:
@@ -361,9 +366,10 @@ class AgentDrivePreviewApi(Resource):
     @login_required
     @account_initialization_required
     @get_app_model(mode=_WORKFLOW_APP_MODES)
-    def get(self, app_model: App):
+    @with_session(write=False)
+    def get(self, session: Session, app_model: App):
         query = query_params_from_request(AgentDriveFileQuery)
-        agent_id = _resolve_agent_id(app_model, query.node_id)
+        agent_id = _resolve_agent_id(session, app_model, query.node_id)
         if not agent_id:
             return _agent_not_bound()
         try:
@@ -382,9 +388,10 @@ class AgentDriveDownloadApi(Resource):
     @login_required
     @account_initialization_required
     @get_app_model(mode=_WORKFLOW_APP_MODES)
-    def get(self, app_model: App):
+    @with_session(write=False)
+    def get(self, session: Session, app_model: App):
         query = query_params_from_request(AgentDriveFileQuery)
-        agent_id = _resolve_agent_id(app_model, query.node_id)
+        agent_id = _resolve_agent_id(session, app_model, query.node_id)
         if not agent_id:
             return _agent_not_bound()
         try:

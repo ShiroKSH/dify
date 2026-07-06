@@ -107,6 +107,7 @@ class AgentChatAppRunner(AppRunner):
         if query:
             # annotation reply
             annotation_reply = self.query_app_annotations_to_reply(
+                session=session,
                 app_record=app_record,
                 message=message,
                 query=query,

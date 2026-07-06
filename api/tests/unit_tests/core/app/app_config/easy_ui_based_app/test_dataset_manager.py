@@ -208,7 +208,7 @@ class TestDatasetConfigManagerConvert:
 class TestValidateAndSetDefaults:
     def test_validate_sets_defaults(self):
         config = {}
-        updated, fields = DatasetConfigManager.validate_and_set_defaults("tenant1", AppMode.CHAT, config)
+        updated, fields = DatasetConfigManager.validate_and_set_defaults(MagicMock(), "tenant1", AppMode.CHAT, config)
         assert "dataset_configs" in updated
         assert updated["dataset_configs"]["retrieval_model"] == "single"
         assert isinstance(fields, list)
@@ -216,7 +216,7 @@ class TestValidateAndSetDefaults:
     def test_validate_raises_when_dataset_configs_not_dict(self):
         config = {"dataset_configs": "invalid"}
         with pytest.raises(AttributeError):
-            DatasetConfigManager.validate_and_set_defaults("tenant1", AppMode.CHAT, config)
+            DatasetConfigManager.validate_and_set_defaults(MagicMock(), "tenant1", AppMode.CHAT, config)
 
     def test_validate_requires_query_variable_in_completion_mode(self, valid_uuid):
         config = {
@@ -228,7 +228,7 @@ class TestValidateAndSetDefaults:
             }
         }
         with pytest.raises(ValueError):
-            DatasetConfigManager.validate_and_set_defaults("tenant1", AppMode.COMPLETION, config)
+            DatasetConfigManager.validate_and_set_defaults(MagicMock(), "tenant1", AppMode.COMPLETION, config)
 
 
 # ==============================

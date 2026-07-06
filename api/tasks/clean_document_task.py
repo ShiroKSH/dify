@@ -75,6 +75,7 @@ def clean_document_task(document_id: str, dataset_id: str, doc_form: str, file_i
                 dataset = session.scalar(select(Dataset).where(Dataset.id == dataset_id).limit(1))
                 if dataset:
                     index_processor.clean(
+                        session,
                         dataset, index_node_ids, with_keywords=True, delete_child_chunks=True, delete_summaries=True
                     )
         except Exception:

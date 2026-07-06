@@ -29,6 +29,7 @@ from services.errors.knowledge_retrieval import ExternalKnowledgeRetrievalError
 class ExternalDatasetService:
     @staticmethod
     def get_external_knowledge_apis(
+        session: Session,
         page, per_page, tenant_id, search=None
     ) -> tuple[list[ExternalKnowledgeApis], int | None]:
         query = (
@@ -42,7 +43,7 @@ class ExternalDatasetService:
             escaped_search = escape_like_pattern(search)
             query = query.where(ExternalKnowledgeApis.name.ilike(f"%{escaped_search}%", escape="\\"))
 
-        external_knowledge_apis = paginate_query(query, page=page, per_page=per_page, max_per_page=100)
+        external_knowledge_apis = paginate_query(query, session=session, page=page, per_page=per_page, max_per_page=100)
 
         return external_knowledge_apis.items, external_knowledge_apis.total
 

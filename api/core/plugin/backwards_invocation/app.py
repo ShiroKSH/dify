@@ -141,6 +141,7 @@ class PluginAppBackwardsInvocation(BaseBackwardsInvocation):
                 )
             case AppMode.AGENT_CHAT:
                 return AgentChatAppGenerator().generate(
+                    session=session,
                     app_model=app,
                     user=user,
                     args={

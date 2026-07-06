@@ -81,6 +81,7 @@ def batch_clean_document_task(document_ids: list[str], dataset_id: str, doc_form
                     else:
                         index_processor = IndexProcessorFactory(doc_form).init_index_processor()
                         index_processor.clean(
+                            session,
                             dataset, index_node_ids, with_keywords=True, delete_child_chunks=True, delete_summaries=True
                         )
             except Exception:
@@ -118,7 +119,7 @@ def batch_clean_document_task(document_ids: list[str], dataset_id: str, doc_form
             failed_batches = 0
             total_batches = (len(total_image_upload_file_ids) + BATCH_SIZE - 1) // BATCH_SIZE
             for i in range(0, len(total_image_upload_file_ids), BATCH_SIZE):
-                batch = total_image_upload_file_ids[i : i + BATCH_SIZE]
+                batch = total_image_upload_file_ids[i: i + BATCH_SIZE]
                 try:
                     with session_factory.create_session() as session:
                         stmt = delete(UploadFile).where(UploadFile.id.in_(batch))
@@ -145,7 +146,7 @@ def batch_clean_document_task(document_ids: list[str], dataset_id: str, doc_form
             failed_batches = 0
             total_batches = (len(segment_ids) + BATCH_SIZE - 1) // BATCH_SIZE
             for i in range(0, len(segment_ids), BATCH_SIZE):
-                batch = segment_ids[i : i + BATCH_SIZE]
+                batch = segment_ids[i: i + BATCH_SIZE]
                 try:
                     with session_factory.create_session() as session:
                         segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.id.in_(batch))

@@ -21,9 +21,9 @@ from core.app.apps.exc import GenerateTaskStoppedError
 from core.app.apps.message_based_app_generator import MessageBasedAppGenerator
 from core.app.apps.message_based_app_queue_manager import MessageBasedAppQueueManager
 from core.app.entities.app_invoke_entities import AgentChatAppGenerateEntity, InvokeFrom
+from core.db.session_factory import create_session
 from core.helper.trace_id_helper import extract_trace_session_id_from_args
 from core.ops.ops_trace_manager import TraceQueueManager
-from extensions.ext_database import db
 from factories import file_factory
 from graphon.model_runtime.errors.invoke import InvokeAuthorizationError
 from libs.flask_utils import preserve_flask_contexts
@@ -38,6 +38,7 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
     def generate(
         self,
         *,
+        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
@@ -49,6 +50,7 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
     def generate(
         self,
         *,
+        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
@@ -60,6 +62,7 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
     def generate(
         self,
         *,
+        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
@@ -70,6 +73,7 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
     def generate(
         self,
         *,
+        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
@@ -121,6 +125,7 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
 
             # validate config
             override_model_config_dict = AgentChatAppConfigManager.config_validate(
+                session=session,
                 tenant_id=app_model.tenant_id,
                 config=args["model_config"],
             )
@@ -229,7 +234,6 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
     def _generate_worker(
         self,
         flask_app: Flask,
-        session: Session,
         context: contextvars.Context,
         application_generate_entity: AgentChatAppGenerateEntity,
         queue_manager: AppQueueManager,
@@ -254,13 +258,15 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
 
                 # chatbot app
                 runner = AgentChatAppRunner()
-                runner.run(
-                    session=session,
-                    application_generate_entity=application_generate_entity,
-                    queue_manager=queue_manager,
-                    conversation=conversation,
-                    message=message,
-                )
+                with create_session() as session:
+                    runner.run(
+                        session=session,
+                        application_generate_entity=application_generate_entity,
+                        queue_manager=queue_manager,
+                        conversation=conversation,
+                        message=message,
+                    )
+                    session.commit()
             except GenerateTaskStoppedError:
                 pass
             except InvokeAuthorizationError:
@@ -277,5 +283,3 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
             except Exception as e:
                 logger.exception("Unknown Error when generating")
                 queue_manager.publish_error(e, PublishFrom.APPLICATION_MANAGER)
-            finally:
-                db.session.close()

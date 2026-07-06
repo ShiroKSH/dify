@@ -221,6 +221,7 @@ class AppGenerateService:
                 return rate_limit.generate(
                     AgentChatAppGenerator.convert_to_event_stream(
                         AgentChatAppGenerator().generate(
+                            session=session,
                             app_model=app_model, user=user, args=args, invoke_from=invoke_from, streaming=streaming
                         ),
                     ),

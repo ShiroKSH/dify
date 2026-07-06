@@ -171,14 +171,14 @@ class TestAgentChatAppConfigManagerConfigValidate:
         )
         mocker.patch(
             "core.app.apps.agent_chat.app_config_manager.DatasetConfigManager.validate_and_set_defaults",
-            side_effect=lambda tenant_id, app_mode, cfg: return_with_key("dataset"),
+            side_effect=lambda session, tenant_id, app_mode, cfg: return_with_key("dataset"),
         )
         mocker.patch(
             "core.app.apps.agent_chat.app_config_manager.SensitiveWordAvoidanceConfigManager.validate_and_set_defaults",
             side_effect=lambda tenant_id, cfg: return_with_key("moderation"),
         )
 
-        filtered = AgentChatAppConfigManager.config_validate("tenant", config)
+        filtered = AgentChatAppConfigManager.config_validate(mocker.MagicMock(), "tenant", config)
         assert set(filtered.keys()) == {
             "model",
             "user_input_form",

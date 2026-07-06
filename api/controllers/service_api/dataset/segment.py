@@ -4,6 +4,8 @@ from uuid import UUID
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import select
 from werkzeug.exceptions import NotFound
+from sqlalchemy.orm import Session
+from controllers.common.session import with_session
 
 from configs import dify_config
 from controllers.common.controller_schemas import ChildChunkCreatePayload, ChildChunkUpdatePayload
@@ -129,6 +131,7 @@ register_response_schema_models(
 
 
 def _get_segment_for_document(
+        session: Session,
     dataset: Dataset, document: Document, segment_id: str
 ) -> tuple[SegmentRef, DocumentSegment]:
     dataset_ref = DatasetRefService.create_dataset_ref(dataset)
@@ -137,7 +140,7 @@ def _get_segment_for_document(
         raise NotFound("Document not found.")
 
     segment_ref = DatasetRefService.create_segment_ref(document_ref, segment_id)
-    segment = SegmentService.get_segment_by_ref(segment_ref)
+    segment = SegmentService.get_segment_by_ref(session, segment_ref)
     if not segment:
         raise NotFound("Segment not found.")
     return segment_ref, segment
@@ -179,7 +182,8 @@ class SegmentApi(DatasetApiResource):
     @cloud_edition_billing_resource_check("vector_space", "dataset")
     @cloud_edition_billing_knowledge_limit_check("add_segment", "dataset")
     @cloud_edition_billing_rate_limit_check("knowledge", "dataset")
-    def post(self, tenant_id: str, dataset_id: UUID, document_id: UUID):
+    @with_session
+    def post(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID):
         _, current_tenant_id = current_account_with_tenant()
         """Create single segment."""
         dataset_id_str = str(dataset_id)
@@ -227,7 +231,7 @@ class SegmentApi(DatasetApiResource):
         for args_item in segment_items:
             SegmentService.segment_create_args_validate(args_item, document)
         segments = cast(
-            list[DocumentSegment], SegmentService.multi_create_segment(segment_items, document, dataset, db.session)
+            list[DocumentSegment], SegmentService.multi_create_segment(segment_items, document, dataset, session)
         )
         segment_ids = [segment.id for segment in segments]
         summaries: dict[str, str | None] = {}
@@ -266,7 +270,8 @@ class SegmentApi(DatasetApiResource):
         "Segments retrieved successfully",
         service_api_ns.models[SegmentListResponse.__name__],
     )
-    def get(self, tenant_id: str, dataset_id: UUID, document_id: UUID):
+    @with_session
+    def get(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID):
         _, current_tenant_id = current_account_with_tenant()
         """Get segments."""
         # check dataset
@@ -306,6 +311,7 @@ class SegmentApi(DatasetApiResource):
                 raise ProviderNotInitializeError(ex.description)
 
         segments, total = SegmentService.get_segments(
+            session=session,
             document_id=document_id_str,
             tenant_id=current_tenant_id,
             status_list=args.status,
@@ -354,7 +360,8 @@ class DatasetSegmentApi(DatasetApiResource):
         }
     )
     @cloud_edition_billing_rate_limit_check("knowledge", "dataset")
-    def delete(self, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
+    @with_session
+    def delete(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
         current_account_with_tenant()
         dataset_id_str = str(dataset_id)
         # check dataset
@@ -371,7 +378,7 @@ class DatasetSegmentApi(DatasetApiResource):
         if not document:
             raise NotFound("Document not found.")
         segment_id_str = str(segment_id)
-        _, segment = _get_segment_for_document(dataset, document, segment_id_str)
+        _, segment = _get_segment_for_document(session, dataset, document, segment_id_str)
         SegmentService.delete_segment(segment, document, dataset, db.session)
         return "", 204
 
@@ -397,7 +404,8 @@ class DatasetSegmentApi(DatasetApiResource):
     @service_api_ns.response(200, "Segment updated successfully", service_api_ns.models[SegmentDetailResponse.__name__])
     @cloud_edition_billing_resource_check("vector_space", "dataset")
     @cloud_edition_billing_rate_limit_check("knowledge", "dataset")
-    def post(self, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
+    @with_session
+    def post(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
         _, current_tenant_id = current_account_with_tenant()
         dataset_id_str = str(dataset_id)
         # check dataset
@@ -430,11 +438,11 @@ class DatasetSegmentApi(DatasetApiResource):
             except ProviderTokenNotInitError as ex:
                 raise ProviderNotInitializeError(ex.description)
         segment_id_str = str(segment_id)
-        _, segment = _get_segment_for_document(dataset, document, segment_id_str)
+        _, segment = _get_segment_for_document(session, dataset, document, segment_id_str)
 
         payload = SegmentUpdatePayload.model_validate(service_api_ns.payload or {})
 
-        updated_segment = SegmentService.update_segment(payload.segment, segment, document, dataset, db.session)
+        updated_segment = SegmentService.update_segment(payload.segment, segment, document, dataset, session)
         summary = SummaryIndexService.get_segment_summary(segment_id=updated_segment.id, dataset_id=dataset_id_str)
         response = {
             "data": segment_response_with_summary(updated_segment, summary.summary_content if summary else None),
@@ -468,7 +476,8 @@ class DatasetSegmentApi(DatasetApiResource):
         "Segment retrieved successfully",
         service_api_ns.models[SegmentDetailResponse.__name__],
     )
-    def get(self, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
+    @with_session
+    def get(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
         current_account_with_tenant()
         dataset_id_str = str(dataset_id)
         # check dataset
@@ -485,7 +494,7 @@ class DatasetSegmentApi(DatasetApiResource):
         if not document:
             raise NotFound("Document not found.")
         segment_id_str = str(segment_id)
-        _, segment = _get_segment_for_document(dataset, document, segment_id_str)
+        _, segment = _get_segment_for_document(session, dataset, document, segment_id_str)
 
         summary = SummaryIndexService.get_segment_summary(segment_id=segment.id, dataset_id=dataset_id_str)
         response = {
@@ -529,7 +538,8 @@ class ChildChunkApi(DatasetApiResource):
     @cloud_edition_billing_resource_check("vector_space", "dataset")
     @cloud_edition_billing_knowledge_limit_check("add_segment", "dataset")
     @cloud_edition_billing_rate_limit_check("knowledge", "dataset")
-    def post(self, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
+    @with_session
+    def post(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
         _, current_tenant_id = current_account_with_tenant()
         """Create child chunk."""
         dataset_id_str = str(dataset_id)
@@ -547,7 +557,7 @@ class ChildChunkApi(DatasetApiResource):
             raise NotFound("Document not found.")
 
         segment_id_str = str(segment_id)
-        _, segment = _get_segment_for_document(dataset, document, segment_id_str)
+        _, segment = _get_segment_for_document(session, dataset, document, segment_id_str)
 
         # check embedding model setting
         if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
@@ -600,7 +610,8 @@ class ChildChunkApi(DatasetApiResource):
         "Child chunks retrieved successfully",
         service_api_ns.models[ChildChunkListResponse.__name__],
     )
-    def get(self, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
+    @with_session
+    def get(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID):
         current_account_with_tenant()
         """Get child chunks."""
         dataset_id_str = str(dataset_id)
@@ -618,7 +629,7 @@ class ChildChunkApi(DatasetApiResource):
             raise NotFound("Document not found.")
 
         segment_id_str = str(segment_id)
-        _get_segment_for_document(dataset, document, segment_id_str)
+        _get_segment_for_document(session, dataset, document, segment_id_str)
 
         args = query_params_from_request(ChildChunkListQuery, use_defaults_for_malformed_ints=True)
 
@@ -627,6 +638,7 @@ class ChildChunkApi(DatasetApiResource):
         keyword = args.keyword
 
         child_chunks = SegmentService.get_child_chunks(
+            session,
             segment_id_str, document_id_str, dataset_id_str, page, limit, keyword
         )
 
@@ -667,7 +679,8 @@ class DatasetChildChunkApi(DatasetApiResource):
     )
     @cloud_edition_billing_knowledge_limit_check("add_segment", "dataset")
     @cloud_edition_billing_rate_limit_check("knowledge", "dataset")
-    def delete(self, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID, child_chunk_id: UUID):
+    @with_session
+    def delete(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID, child_chunk_id: UUID):
         current_account_with_tenant()
         """Delete child chunk."""
         dataset_id_str = str(dataset_id)
@@ -685,11 +698,11 @@ class DatasetChildChunkApi(DatasetApiResource):
             raise NotFound("Document not found.")
 
         segment_id_str = str(segment_id)
-        segment_ref, _ = _get_segment_for_document(dataset, document, segment_id_str)
+        segment_ref, _ = _get_segment_for_document(session, dataset, document, segment_id_str)
 
         child_chunk_id_str = str(child_chunk_id)
         # check child chunk
-        child_chunk = SegmentService.get_child_chunk_by_segment_ref(child_chunk_id_str, segment_ref)
+        child_chunk = SegmentService.get_child_chunk_by_segment_ref(session, child_chunk_id_str, segment_ref)
         if not child_chunk:
             raise NotFound("Child chunk not found.")
 
@@ -728,7 +741,8 @@ class DatasetChildChunkApi(DatasetApiResource):
     @cloud_edition_billing_resource_check("vector_space", "dataset")
     @cloud_edition_billing_knowledge_limit_check("add_segment", "dataset")
     @cloud_edition_billing_rate_limit_check("knowledge", "dataset")
-    def patch(self, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID, child_chunk_id: UUID):
+    @with_session
+    def patch(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID, child_chunk_id: UUID):
         current_account_with_tenant()
         """Update child chunk."""
         dataset_id_str = str(dataset_id)
@@ -746,11 +760,11 @@ class DatasetChildChunkApi(DatasetApiResource):
             raise NotFound("Document not found.")
 
         segment_id_str = str(segment_id)
-        segment_ref, segment = _get_segment_for_document(dataset, document, segment_id_str)
+        segment_ref, segment = _get_segment_for_document(session, dataset, document, segment_id_str)
 
         child_chunk_id_str = str(child_chunk_id)
         # get child chunk
-        child_chunk = SegmentService.get_child_chunk_by_segment_ref(child_chunk_id_str, segment_ref)
+        child_chunk = SegmentService.get_child_chunk_by_segment_ref(session, child_chunk_id_str, segment_ref)
         if not child_chunk:
             raise NotFound("Child chunk not found.")
 

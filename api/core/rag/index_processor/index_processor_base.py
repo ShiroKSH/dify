@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlparse
 
 import httpx
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from configs import dify_config
 from core.entities.knowledge_entities import PreviewDetail
@@ -50,7 +51,7 @@ class BaseIndexProcessor(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def transform(self, documents: list[Document], current_user: Account | None = None, **kwargs) -> list[Document]:
+    def transform(self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs) -> list[Document]:
         raise NotImplementedError
 
     @abstractmethod
@@ -86,11 +87,11 @@ class BaseIndexProcessor(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def clean(self, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs) -> None:
+    def clean(self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs) -> None:
         raise NotImplementedError
 
     @abstractmethod
-    def index(self, dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
+    def index(self, session: Session,  dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
         raise NotImplementedError
 
     @abstractmethod
@@ -136,7 +137,7 @@ class BaseIndexProcessor(ABC):
 
         return character_splitter
 
-    def _get_content_files(self, document: Document, current_user: Account | None = None) -> list[AttachmentDocument]:
+    def _get_content_files(self, session: Session, document: Document, current_user: Account | None = None) -> list[AttachmentDocument]:
         """
         Get the content files from the document.
         """
@@ -187,7 +188,7 @@ class BaseIndexProcessor(ABC):
 
         # Get unique IDs for database query
         unique_upload_file_ids = list(set(upload_file_id_list))
-        upload_files = db.session.scalars(select(UploadFile).where(UploadFile.id.in_(unique_upload_file_ids))).all()
+        upload_files = session.scalars(select(UploadFile).where(UploadFile.id.in_(unique_upload_file_ids))).all()
 
         # Create a mapping from ID to UploadFile for quick lookup
         upload_file_map = {upload_file.id: upload_file for upload_file in upload_files}

@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from pydantic import BaseModel, Field
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, scoped_session
+from sqlalchemy.orm import Session
 
 from configs import dify_config
 from constants.model_template import default_app_templates
@@ -80,7 +80,7 @@ class CreateAppParams(BaseModel):
 class AppService:
     @staticmethod
     def _build_app_list_filters(
-        user_id: str, tenant_id: str, params: AppListBaseParams, session: scoped_session
+        user_id: str, tenant_id: str, params: AppListBaseParams, session: Session
     ) -> list[sa.ColumnElement[bool]]:
         filters = [App.tenant_id == tenant_id, App.is_universal == False]
 
@@ -154,7 +154,7 @@ class AppService:
 
     @staticmethod
     def get_starred_app_ids(
-        session: Session | scoped_session,
+            session: Session,
         *,
         tenant_id: str,
         account_id: str,
@@ -175,14 +175,14 @@ class AppService:
 
     @staticmethod
     def get_app_by_id(
-        session: Session | scoped_session,
+            session: Session,
         app_id: str,
     ) -> App | None:
         return session.get(App, app_id)
 
     @staticmethod
     def get_visible_app_by_id(
-        session: Session | scoped_session,
+            session: Session,
         app_id: str,
     ) -> App | None:
         app = session.get(App, app_id)
@@ -192,7 +192,7 @@ class AppService:
 
     @staticmethod
     def find_visible_apps_by_ids(
-        session: Session | scoped_session,
+            session: Session,
         app_ids: Sequence[str],
     ) -> list[App]:
         if not app_ids:
@@ -201,7 +201,7 @@ class AppService:
 
     @staticmethod
     def find_visible_apps_by_name(
-        session: Session | scoped_session,
+            session: Session,
         *,
         name: str,
         tenant_id: str,
@@ -219,7 +219,7 @@ class AppService:
         )
 
     def get_paginate_apps(
-        self, user_id: str, tenant_id: str, params: AppListParams, session: scoped_session
+            self, user_id: str, tenant_id: str, params: AppListParams, session: Session,
     ) -> PaginatedResult | None:
         """
         Get app list with pagination, filters, and explicit sort order.
@@ -236,13 +236,14 @@ class AppService:
 
         app_models = paginate_query(
             sa.select(App).where(*filters).order_by(order_by),
+            session=session,
             page=params.page,
             per_page=params.limit,
         )
 
         app_ids = [str(app.id) for app in app_models.items]
         starred_app_ids = self.get_starred_app_ids(
-            db.session,
+            session=session,
             tenant_id=tenant_id,
             account_id=user_id,
             app_ids=app_ids,
@@ -253,7 +254,7 @@ class AppService:
         return app_models
 
     def get_paginate_starred_apps(
-        self, user_id: str, tenant_id: str, params: StarredAppListParams, session: scoped_session
+            self, user_id: str, tenant_id: str, params: StarredAppListParams, session: Session,
     ) -> PaginatedResult | None:
         """
         Get apps starred by the current account with pagination, filters, and explicit sort order.
@@ -275,6 +276,7 @@ class AppService:
             )
             .where(AppStar.tenant_id == tenant_id, *filters)
             .order_by(order_by),
+            session=session,
             page=params.page,
             per_page=params.limit,
         )

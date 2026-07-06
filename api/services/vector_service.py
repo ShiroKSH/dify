@@ -1,6 +1,7 @@
 import logging
 
 from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
 
 from core.model_manager import ModelInstance, ModelManager
 from core.rag.datasource.keyword.keyword_factory import Keyword
@@ -24,14 +25,14 @@ logger = logging.getLogger(__name__)
 class VectorService:
     @classmethod
     def create_segments_vector(
-        cls, keywords_list: list[list[str]] | None, segments: list[DocumentSegment], dataset: Dataset, doc_form: str
+            cls, session: Session, keywords_list: list[list[str]] | None, segments: list[DocumentSegment], dataset: Dataset, doc_form: str
     ):
         documents: list[Document] = []
         multimodal_documents: list[AttachmentDocument] = []
 
         for segment in segments:
             if doc_form == IndexStructureType.PARENT_CHILD_INDEX:
-                dataset_document = db.session.get(DatasetDocument, segment.document_id)
+                dataset_document = session.get(DatasetDocument, segment.document_id)
                 if not dataset_document:
                     logger.warning(
                         "Expected DatasetDocument record to exist, but none was found, document_id=%s, segment_id=%s",
@@ -40,7 +41,7 @@ class VectorService:
                     )
                     continue
                 # get the process rule
-                processing_rule = db.session.get(DatasetProcessRule, dataset_document.dataset_process_rule_id)
+                processing_rule = session.get(DatasetProcessRule, dataset_document.dataset_process_rule_id)
                 if not processing_rule:
                     raise ValueError("No processing rule found.")
                 # get embedding model instance
@@ -63,6 +64,7 @@ class VectorService:
                 else:
                     raise ValueError("The knowledge base index technique is not high quality!")
                 cls.generate_child_chunks(
+                    session,
                     segment, dataset_document, dataset, embedding_model_instance, processing_rule, False
                 )
             else:
@@ -131,6 +133,7 @@ class VectorService:
     @classmethod
     def generate_child_chunks(
         cls,
+        session: Session,
         segment: DocumentSegment,
         dataset_document: DatasetDocument,
         dataset: Dataset,
@@ -142,7 +145,8 @@ class VectorService:
         assert segment.index_node_id
         if regenerate:
             # delete child chunks
-            index_processor.clean(dataset, [segment.index_node_id], with_keywords=True, delete_child_chunks=True)
+            index_processor.clean(session, dataset, [segment.index_node_id],
+                                  with_keywords=True, delete_child_chunks=True)
 
         # generate child chunks
         document = Document(
@@ -160,6 +164,7 @@ class VectorService:
         if processing_rule_dict["rules"] is not None:
             processing_rule_dict["rules"]["parent_mode"] = ParentMode.FULL_DOC
         documents = index_processor.transform(
+            session,
             [document],
             embedding_model_instance=embedding_model_instance,
             process_rule=processing_rule_dict,
@@ -184,8 +189,8 @@ class VectorService:
                     type=SegmentType.AUTOMATIC,
                     created_by=dataset_document.created_by,
                 )
-                db.session.add(child_segment)
-        db.session.commit()
+                session.add(child_segment)
+        session.flush()
 
     @classmethod
     def create_child_chunk_vector(cls, child_segment: ChildChunk, dataset: Dataset):
@@ -255,7 +260,7 @@ class VectorService:
         vector.delete_by_ids([child_chunk.index_node_id])
 
     @classmethod
-    def update_multimodel_vector(cls, segment: DocumentSegment, attachment_ids: list[str], dataset: Dataset):
+    def update_multimodel_vector(cls, session: Session, segment: DocumentSegment, attachment_ids: list[str], dataset: Dataset):
         if dataset.indexing_technique != IndexTechniqueType.HIGH_QUALITY:
             return
 
@@ -274,19 +279,19 @@ class VectorService:
                     vector.delete_by_ids(old_attachment_ids)
 
             # Delete existing segment attachment bindings in one operation
-            db.session.execute(
+            session.execute(
                 delete(SegmentAttachmentBinding).where(SegmentAttachmentBinding.segment_id == segment.id)
             )
 
             if not attachment_ids:
-                db.session.commit()
+                session.flush()
                 return
 
             # Bulk fetch upload files - only fetch needed fields
-            upload_file_list = db.session.scalars(select(UploadFile).where(UploadFile.id.in_(attachment_ids))).all()
+            upload_file_list = session.scalars(select(UploadFile).where(UploadFile.id.in_(attachment_ids))).all()
 
             if not upload_file_list:
-                db.session.commit()
+                session.flush()
                 return
 
             # Create a mapping for quick lookup

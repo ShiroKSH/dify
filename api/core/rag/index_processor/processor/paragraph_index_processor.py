@@ -1,5 +1,46 @@
 """Paragraph index processor."""
 
+from services.summary_index_service import SummaryIndexService
+from services.account_service import AccountService
+from models.dataset import Document as DatasetDocument
+from models.dataset import Dataset, DatasetProcessRule, DocumentSegment, SegmentAttachmentBinding
+from models.account import Account
+from models import UploadFile
+from libs import helper
+from graphon.model_runtime.entities.model_entities import ModelFeature, ModelType
+from graphon.model_runtime.entities.message_entities import (
+    ImagePromptMessageContent,
+    PromptMessage,
+    PromptMessageContentUnionTypes,
+    TextPromptMessageContent,
+    UserPromptMessage,
+)
+from graphon.model_runtime.entities.llm_entities import LLMResult, LLMUsage
+from graphon.file import File, FileTransferMethod, FileType, file_manager
+from factories.file_factory import build_from_mapping
+from extensions.ext_database import db
+from core.workflow.file_reference import build_file_reference
+from core.tools.utils.text_processing_utils import remove_leading_symbols
+from core.rag.models.document import AttachmentDocument, Document, MultimodalGeneralStructureChunk
+from core.rag.index_processor.index_processor_base import BaseIndexProcessor, SummaryIndexSettingDict
+from core.rag.index_processor.constant.index_type import IndexStructureType, IndexTechniqueType
+from core.rag.index_processor.constant.doc_type import DocType
+from core.rag.extractor.extract_processor import ExtractProcessor
+from core.rag.extractor.entity.extract_setting import ExtractSetting
+from core.rag.entities import Rule
+from core.rag.docstore.dataset_docstore import DatasetDocumentStore
+from core.rag.datasource.vdb.vector_factory import Vector
+from core.rag.datasource.keyword.keyword_factory import Keyword
+from core.rag.cleaner.clean_processor import CleanProcessor
+from core.plugin.impl.model_runtime_factory import create_plugin_provider_manager
+from core.model_manager import ModelInstance
+from core.llm_generator.prompts import DEFAULT_GENERATOR_SUMMARY_PROMPT
+from core.entities.knowledge_entities import PreviewDetail
+from core.app.llm import deduct_llm_quota
+from core.app.file_access import DatabaseFileAccessController
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 import logging
 import re
 import uuid
@@ -9,46 +50,6 @@ from sqlalchemy.orm import scoped_session
 
 logger = logging.getLogger(__name__)
 
-from sqlalchemy import select
-
-from core.app.file_access import DatabaseFileAccessController
-from core.app.llm import deduct_llm_quota
-from core.entities.knowledge_entities import PreviewDetail
-from core.llm_generator.prompts import DEFAULT_GENERATOR_SUMMARY_PROMPT
-from core.model_manager import ModelInstance
-from core.plugin.impl.model_runtime_factory import create_plugin_provider_manager
-from core.rag.cleaner.clean_processor import CleanProcessor
-from core.rag.datasource.keyword.keyword_factory import Keyword
-from core.rag.datasource.vdb.vector_factory import Vector
-from core.rag.docstore.dataset_docstore import DatasetDocumentStore
-from core.rag.entities import Rule
-from core.rag.extractor.entity.extract_setting import ExtractSetting
-from core.rag.extractor.extract_processor import ExtractProcessor
-from core.rag.index_processor.constant.doc_type import DocType
-from core.rag.index_processor.constant.index_type import IndexStructureType, IndexTechniqueType
-from core.rag.index_processor.index_processor_base import BaseIndexProcessor, SummaryIndexSettingDict
-from core.rag.models.document import AttachmentDocument, Document, MultimodalGeneralStructureChunk
-from core.tools.utils.text_processing_utils import remove_leading_symbols
-from core.workflow.file_reference import build_file_reference
-from extensions.ext_database import db
-from factories.file_factory import build_from_mapping
-from graphon.file import File, FileTransferMethod, FileType, file_manager
-from graphon.model_runtime.entities.llm_entities import LLMResult, LLMUsage
-from graphon.model_runtime.entities.message_entities import (
-    ImagePromptMessageContent,
-    PromptMessage,
-    PromptMessageContentUnionTypes,
-    TextPromptMessageContent,
-    UserPromptMessage,
-)
-from graphon.model_runtime.entities.model_entities import ModelFeature, ModelType
-from libs import helper
-from models import UploadFile
-from models.account import Account
-from models.dataset import Dataset, DatasetProcessRule, DocumentSegment, SegmentAttachmentBinding
-from models.dataset import Document as DatasetDocument
-from services.account_service import AccountService
-from services.summary_index_service import SummaryIndexService
 
 _file_access_controller = DatabaseFileAccessController()
 
@@ -72,7 +73,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
         return text_docs
 
     @override
-    def transform(self, documents: list[Document], current_user: Account | None = None, **kwargs) -> list[Document]:
+    def transform(self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs) -> list[Document]:
         process_rule = kwargs.get("process_rule")
         if not process_rule:
             raise ValueError("No process rule found.")
@@ -109,7 +110,8 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                         document_node.metadata["doc_id"] = doc_id
                         document_node.metadata["doc_hash"] = hash
                     multimodal_documents = (
-                        self._get_content_files(document_node, current_user) if document_node.metadata else None
+                        self._get_content_files(session, document_node,
+                                                current_user) if document_node.metadata else None
                     )
                     if multimodal_documents:
                         document_node.attachments = multimodal_documents
@@ -145,7 +147,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                 keyword.add_texts(documents)
 
     @override
-    def clean(self, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs) -> None:
+    def clean(self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs) -> None:
         # Note: Summary indexes are now disabled (not deleted) when segments are disabled.
         # This method is called for actual deletion scenarios (e.g., when segment is deleted).
         # For disable operations, disable_summaries_for_segments is called directly in the task.
@@ -154,7 +156,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
         if delete_summaries:
             if node_ids:
                 # Find segments by index_node_id
-                segments = db.session.scalars(
+                segments = session.scalars(
                     select(DocumentSegment).where(
                         DocumentSegment.dataset_id == dataset.id,
                         DocumentSegment.index_node_id.in_(node_ids),
@@ -162,10 +164,10 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                 ).all()
                 segment_ids = [segment.id for segment in segments]
                 if segment_ids:
-                    SummaryIndexService.delete_summaries_for_segments(dataset, segment_ids)
+                    SummaryIndexService.delete_summaries_for_segments(session, dataset, segment_ids)
             else:
                 # Delete all summaries for the dataset
-                SummaryIndexService.delete_summaries_for_segments(dataset, None)
+                SummaryIndexService.delete_summaries_for_segments(session, dataset, None)
 
         if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
             vector = Vector(dataset)
@@ -182,7 +184,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                 keyword.delete()
 
     @override
-    def index(self, dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
+    def index(self, session: Session, dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
         documents: list[Any] = []
         all_multimodal_documents: list[Any] = []
         if isinstance(chunks, list):
@@ -194,7 +196,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                     "doc_hash": helper.generate_text_hash(content),
                 }
                 doc = Document(page_content=content, metadata=metadata)
-                attachments = self._get_content_files(doc)
+                attachments = self._get_content_files(session, doc)
                 if attachments:
                     doc.attachments = attachments
                     all_multimodal_documents.extend(attachments)
@@ -226,10 +228,10 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                         all_multimodal_documents.append(file_document)
                     doc.attachments = attachments
                 else:
-                    account = AccountService.load_user(document.created_by, db.session)
+                    account = AccountService.load_user(document.created_by, session)
                     if not account:
                         raise ValueError("Invalid account")
-                    doc.attachments = self._get_content_files(doc, current_user=account)
+                    doc.attachments = self._get_content_files(session, doc, current_user=account)
                     if doc.attachments:
                         all_multimodal_documents.extend(doc.attachments)
                 documents.append(doc)

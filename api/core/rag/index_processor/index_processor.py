@@ -7,6 +7,7 @@ from typing import Any
 
 from flask import current_app
 from sqlalchemy import delete, func, select, update
+from sqlalchemy.orm import Session
 
 from core.db.session_factory import session_factory
 from core.rag.index_processor.constant.index_type import IndexTechniqueType
@@ -55,6 +56,7 @@ class IndexProcessor:
 
     def index_and_clean(
         self,
+        session: Session,
         dataset_id: str,
         document_id: str,
         original_document_id: str,
@@ -62,41 +64,40 @@ class IndexProcessor:
         batch: Any,
         summary_index_setting: SummaryIndexSettingDict | None = None,
     ) -> IndexingResultDict:
-        with session_factory.create_session() as session:
-            document = session.scalar(select(Document).where(Document.id == document_id).limit(1))
-            if not document:
-                raise KnowledgeIndexNodeError(f"Document {document_id} not found.")
+        document = session.scalar(select(Document).where(Document.id == document_id).limit(1))
+        if not document:
+            raise KnowledgeIndexNodeError(f"Document {document_id} not found.")
 
-            dataset = session.scalar(select(Dataset).where(Dataset.id == dataset_id).limit(1))
-            if not dataset:
-                raise KnowledgeIndexNodeError(f"Dataset {dataset_id} not found.")
+        dataset = session.scalar(select(Dataset).where(Dataset.id == dataset_id).limit(1))
+        if not dataset:
+            raise KnowledgeIndexNodeError(f"Dataset {dataset_id} not found.")
 
-            dataset_name_value = dataset.name
-            document_name_value = document.name
-            created_at_value = document.created_at
-            if summary_index_setting is None:
-                summary_index_setting = dataset.summary_index_setting
-            index_node_ids = []
+        dataset_name_value = dataset.name
+        document_name_value = document.name
+        created_at_value = document.created_at
+        if summary_index_setting is None:
+            summary_index_setting = dataset.summary_index_setting
+        index_node_ids = []
 
-            index_processor = IndexProcessorFactory(dataset.chunk_structure).init_index_processor()
-            if original_document_id:
-                segments = session.scalars(
-                    select(DocumentSegment).where(DocumentSegment.document_id == original_document_id)
-                ).all()
-                if segments:
-                    index_node_ids = [segment.index_node_id for segment in segments if segment.index_node_id]
+        index_processor = IndexProcessorFactory(dataset.chunk_structure).init_index_processor()
+        if original_document_id:
+            segments = session.scalars(
+                select(DocumentSegment).where(DocumentSegment.document_id == original_document_id)
+            ).all()
+            if segments:
+                index_node_ids = [segment.index_node_id for segment in segments if segment.index_node_id]
 
         indexing_start_at = time.perf_counter()
         # delete from vector index
         if index_node_ids:
-            index_processor.clean(dataset, index_node_ids, with_keywords=True, delete_child_chunks=True)
+            index_processor.clean(session, dataset, index_node_ids, with_keywords=True, delete_child_chunks=True)
 
         with session_factory.create_session() as session, session.begin():
             if index_node_ids:
                 segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.document_id == original_document_id)
                 session.execute(segment_delete_stmt)
 
-        index_processor.index(dataset, document, chunks)
+        index_processor.index(session, dataset, document, chunks)
         indexing_end_at = time.perf_counter()
 
         with session_factory.create_session() as session, session.begin():

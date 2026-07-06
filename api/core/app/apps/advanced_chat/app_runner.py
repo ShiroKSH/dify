@@ -39,7 +39,6 @@ from core.workflow.system_variables import (
 )
 from core.workflow.variable_pool_initializer import add_node_inputs_to_pool, add_variables_to_pool
 from core.workflow.workflow_entry import WorkflowEntry
-from extensions.ext_database import db
 from extensions.ext_redis import redis_client
 from extensions.otel import WorkflowAppRunnerHandler, trace_span
 from extensions.workflow_warm_shutdown import WORKFLOW_WARM_SHUTDOWN_ABORT_REASON, celery_warm_shutdown_started
@@ -170,12 +169,16 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
             )
 
             # annotation reply
-            if self.handle_annotation_reply(
-                app_record=self._app,
-                message=self.message,
-                query=new_query,
-                app_generate_entity=self.application_generate_entity,
-            ):
+            with create_session() as session:
+                should_stop = self.handle_annotation_reply(
+                    session=session,
+                    app_record=self._app,
+                    message=self.message,
+                    query=new_query,
+                    app_generate_entity=self.application_generate_entity,
+                )
+                session.commit()
+            if should_stop:
                 return
 
             # Initialize conversation variables
@@ -208,10 +211,6 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
                 root_node_id=root_node_id,
                 trace_session_id=self.application_generate_entity.extras.get("trace_session_id"),
             )
-
-        # Release the Flask scoped session before workflow execution so a checked-out DB connection
-        # is not held for the lifetime of the graph run.
-        db.session.close()
 
         # RUN WORKFLOW
         # Create Redis command channel for this workflow execution
@@ -296,9 +295,15 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
         return False, new_inputs, new_query
 
     def handle_annotation_reply(
-        self, app_record: App, message: Message, query: str, app_generate_entity: AdvancedChatAppGenerateEntity
+        self,
+        session: Session,
+        app_record: App,
+        message: Message,
+        query: str,
+        app_generate_entity: AdvancedChatAppGenerateEntity,
     ) -> bool:
         annotation_reply = self.query_app_annotations_to_reply(
+            session=session,
             app_record=app_record,
             message=message,
             query=query,
@@ -325,7 +330,13 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
         self._publish_event(QueueStopEvent(stopped_by=stopped_by))
 
     def query_app_annotations_to_reply(
-        self, app_record: App, message: Message, query: str, user_id: str, invoke_from: InvokeFrom
+        self,
+        session: Session,
+        app_record: App,
+        message: Message,
+        query: str,
+        user_id: str,
+        invoke_from: InvokeFrom,
     ) -> MessageAnnotation | None:
         """
         Query app annotations to reply
@@ -338,7 +349,12 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
         """
         annotation_reply_feature = AnnotationReplyFeature()
         return annotation_reply_feature.query(
-            app_record=app_record, message=message, query=query, user_id=user_id, invoke_from=invoke_from
+            session=session,
+            app_record=app_record,
+            message=message,
+            query=query,
+            user_id=user_id,
+            invoke_from=invoke_from,
         )
 
     def moderation_for_inputs(
