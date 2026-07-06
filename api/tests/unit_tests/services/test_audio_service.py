@@ -63,7 +63,7 @@ from models.agent_config_entities import AgentSoulConfig
 from models.enums import MessageStatus
 from models.model import App, AppMode, AppModelConfig, Message
 from models.workflow import Workflow
-from services.app_ref_service import MessageRef
+from services.app_ref_service import AppRef, MessageRef
 from services.audio_service import AudioService
 from services.errors.audio import (
     AudioTooLargeServiceError,
@@ -636,8 +636,7 @@ class TestAudioServiceTTS:
         app = factory.create_app_mock(mode=AppMode.CHAT)
         message_id = "00000000-0000-0000-0000-000000000001"
         message_ref = MessageRef(
-            tenant_id=app.tenant_id,
-            app_id=app.id,
+            app=AppRef(tenant_id=app.tenant_id, app_id=app.id),
             message_id=message_id,
             end_user_id="end-user-1",
             account_id="account-1",
@@ -668,10 +667,13 @@ class TestAudioServiceTTS:
         statement = str(compiled)
         assert "messages.id" in statement
         assert "messages.app_id" in statement
+        assert "apps.id" in statement
+        assert "apps.tenant_id" in statement
         assert "messages.from_end_user_id" in statement
         assert "messages.from_account_id" in statement
         assert message_id in compiled.params.values()
         assert app.id in compiled.params.values()
+        assert app.tenant_id in compiled.params.values()
         assert "end-user-1" in compiled.params.values()
         assert "account-1" in compiled.params.values()
         mock_model_instance.invoke_tts.assert_called_once_with(
