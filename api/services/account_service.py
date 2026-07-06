@@ -295,7 +295,7 @@ class AccountService:
         return row is not None
 
     @staticmethod
-    def get_account_by_id(session: Session | scoped_session, account_id: str) -> Account | None:
+    def get_account_by_id(session: Session, account_id: str) -> Account | None:
         """Plain ``Account`` getter — no banned check, no tenant rotation,
         no ``last_active_at`` write. Use this from read-only identity
         endpoints (``/openapi/v1/account``) where ``load_user``'s
@@ -307,7 +307,7 @@ class AccountService:
         return session.get(Account, account_id)
 
     @staticmethod
-    def load_user(user_id: str, session: scoped_session | Session) -> None | Account:
+    def load_user(user_id: str, session: Session) -> None | Account:
         account = session.get(Account, user_id)
         if not account:
             return None
@@ -648,7 +648,7 @@ class AccountService:
             AccountService._delete_refresh_token(refresh_token.decode("utf-8"), account.id)
 
     @staticmethod
-    def refresh_token(refresh_token: str, *, session: scoped_session | Session) -> TokenPair:
+    def refresh_token(refresh_token: str, *, session: Session) -> TokenPair:
         # Verify the refresh token
         account_id = redis_client.get(AccountService._get_refresh_token_key(refresh_token))
         if not account_id:
@@ -669,7 +669,7 @@ class AccountService:
         return TokenPair(access_token=new_access_token, refresh_token=new_refresh_token, csrf_token=csrf_token)
 
     @staticmethod
-    def load_logged_in_account(*, account_id: str, session: scoped_session | Session):
+    def load_logged_in_account(*, account_id: str, session: Session):
         return AccountService.load_user(account_id, session)
 
     @classmethod
