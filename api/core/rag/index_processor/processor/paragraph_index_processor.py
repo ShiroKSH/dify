@@ -421,12 +421,12 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
             # First, try to get images from SegmentAttachmentBinding (preferred method)
             if segment_id:
                 image_files = ParagraphIndexProcessor._extract_images_from_segment_attachments(
-                    tenant_id, segment_id, db.session
+                    tenant_id, segment_id, db.session()
                 )
 
             # If no images from attachments, fall back to extracting from text
             if not image_files:
-                image_files = ParagraphIndexProcessor._extract_images_from_text(tenant_id, text, db.session)
+                image_files = ParagraphIndexProcessor._extract_images_from_text(tenant_id, text, db.session())
 
         # Build prompt messages
         prompt_messages = []

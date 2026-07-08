@@ -226,7 +226,7 @@ class TenantListApi(Resource):
     def get(self, session: Session, current_tenant_id: str, current_user: Account):
         tenant_rows: list[tuple[Tenant, TenantAccountJoin]] = [
             (tenant, membership)
-            for tenant, membership in TenantService.get_workspaces_for_account(session, current_user.id)
+            for tenant, membership in TenantService.get_workspaces_for_account(current_user.id, session=session)
             if tenant.status == TenantStatus.NORMAL
         ]
         tenants = [tenant for tenant, _ in tenant_rows]
@@ -320,7 +320,10 @@ class TenantApi(Resource):
             else:
                 raise Unauthorized("workspace is archived")
 
-        return dump_response(TenantInfoResponse, WorkspaceService.get_tenant_info(tenant)), HTTPStatus.OK
+        return (
+            dump_response(TenantInfoResponse, WorkspaceService.get_tenant_info(tenant, session=db.session())),
+            HTTPStatus.OK,
+        )
 
 
 @console_ns.route("/workspaces/switch")
@@ -347,7 +350,7 @@ class SwitchWorkspaceApi(Resource):
             raise ValueError("Tenant not found")
 
         return SwitchWorkspaceResponse(
-            result="success", new_tenant=WorkspaceService.get_tenant_info(new_tenant)
+            result="success", new_tenant=WorkspaceService.get_tenant_info(new_tenant, session=db.session())
         ).model_dump(mode="json")
 
 
@@ -380,7 +383,7 @@ class CustomConfigWorkspaceApi(Resource):
         tenant.custom_config_dict = custom_config_dict
 
         return WorkspaceTenantResultResponse(
-            result="success", tenant=WorkspaceService.get_tenant_info(tenant)
+            result="success", tenant=WorkspaceService.get_tenant_info(tenant, session=db.session())
         ).model_dump(mode="json")
 
 
@@ -448,7 +451,7 @@ class WorkspaceInfoApi(Resource):
         tenant.name = args.name
 
         return WorkspaceTenantResultResponse(
-            result="success", tenant=WorkspaceService.get_tenant_info(tenant)
+            result="success", tenant=WorkspaceService.get_tenant_info(tenant, session=db.session())
         ).model_dump(mode="json")
 
 

@@ -142,7 +142,7 @@ class TestExternalApiUseCheckApi:
 
         assert status == 200
         assert response == {"is_using": True, "count": 2}
-        mock_use_check.assert_called_once_with(session, "api-id", "tenant-1")
+        mock_use_check.assert_called_once_with("api-id", "tenant-1", session=ANY)
 
 
 class TestExternalDatasetCreateApi:

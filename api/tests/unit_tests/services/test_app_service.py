@@ -90,7 +90,7 @@ class TestOpenapiVisibilityHelpers:
         mock_session.execute.return_value.scalars.return_value = iter(rows)
 
         with patch("services.app_service.apply_openapi_gate", side_effect=lambda q: q) as gate:
-            out = AppService.find_visible_apps_by_name(mock_session, name="my-app", tenant_id="tenant-1")
+            out = AppService.find_visible_apps_by_name(name="my-app", tenant_id="tenant-1", session=mock_session)
 
         assert out == rows
         # Visibility gate must wrap the SELECT exactly once.
@@ -102,7 +102,7 @@ class TestOpenapiVisibilityHelpers:
         mock_session.execute.return_value.scalars.return_value = iter([])
 
         with patch("services.app_service.apply_openapi_gate", side_effect=lambda q: q):
-            out = AppService.find_visible_apps_by_name(mock_session, name="nope", tenant_id="tenant-1")
+            out = AppService.find_visible_apps_by_name(name="nope", tenant_id="tenant-1", session=mock_session)
 
         assert out == []
 
@@ -208,6 +208,7 @@ class TestAgentAppType:
                     "use_icon_as_answer_icon": False,
                     "max_active_requests": 0,
                 },
+                session=mock_db.session,
             )
 
         assert updated_app.name == "Iris"
@@ -266,6 +267,7 @@ class TestAgentAppType:
                     "use_icon_as_answer_icon": False,
                     "max_active_requests": 0,
                 },
+                session=mock_db.session,
             )
 
         assert backing_agent.role == "research assistant"
@@ -317,6 +319,7 @@ class TestAgentAppType:
                     "use_icon_as_answer_icon": False,
                     "max_active_requests": 0,
                 },
+                session=mock_db.session,
             )
 
         assert backing_agent.role == ""
@@ -370,6 +373,7 @@ class TestAgentAppType:
                         "use_icon_as_answer_icon": False,
                         "max_active_requests": 0,
                     },
+                    session=mock_db.session,
                 )
 
         mock_db.session.rollback.assert_called_once()
@@ -392,7 +396,7 @@ class TestAgentAppType:
             patch("services.app_service.remove_app_and_related_data_task"),
         ):
             mock_db.session.scalar.return_value = backing_agent
-            AppService().delete_app(app)  # type: ignore[arg-type]
+            AppService().delete_app(app, session=mock_db.session)  # type: ignore[arg-type]
 
         assert backing_agent.status == AgentStatus.ARCHIVED
         assert backing_agent.archived_by == "account-2"

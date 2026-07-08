@@ -65,7 +65,7 @@ def _member_response(account: Account) -> MemberResponse:
 
 
 def _load_tenant(session: Session, workspace_id: str) -> Tenant:
-    tenant = TenantService.get_tenant_by_id(session, workspace_id)
+    tenant = TenantService.get_tenant_by_id(workspace_id, session=session)
     if tenant is None or tenant.status != TenantStatus.NORMAL:
         raise NotFound("workspace not found")
     return tenant
@@ -96,7 +96,7 @@ class WorkspacesApi(Resource):
     @returns(200, WorkspaceListResponse, description="Workspace list")
     @with_session(write=False)
     def get(self, session: Session, *, auth_data: AuthData):
-        rows = TenantService.get_workspaces_for_account(session, str(auth_data.account_id))
+        rows = TenantService.get_workspaces_for_account(str(auth_data.account_id), session=session)
 
         return WorkspaceListResponse(workspaces=list(starmap(_workspace_summary, rows)))
 
@@ -107,7 +107,7 @@ class WorkspaceByIdApi(Resource):
     @returns(200, WorkspaceDetailResponse, description="Workspace detail")
     @with_session(write=False)
     def get(self, session: Session, workspace_id: str, *, auth_data: AuthData):
-        row = TenantService.find_workspace_for_account(session, str(auth_data.account_id), workspace_id)
+        row = TenantService.find_workspace_for_account(str(auth_data.account_id), workspace_id, session=session)
         # 404 (not 403) on non-member so workspace IDs don't leak across tenants.
         if row is None:
             raise NotFound("workspace not found")
@@ -116,7 +116,7 @@ class WorkspaceByIdApi(Resource):
         return _workspace_detail(tenant, membership)
 
 
-@openapi_ns.route("/workspaces/<string:workspace_id>/switch")
+@openapi_ns.route("/workspaces/<string:workspace_id>:switch")
 class WorkspaceSwitchApi(Resource):
     """Server-side switch — equivalent to the console's POST /workspaces/switch.
 
@@ -136,7 +136,7 @@ class WorkspaceSwitchApi(Resource):
         except AccountNotLinkTenantError:
             raise NotFound("workspace not found")
 
-        row = TenantService.find_workspace_for_account(session, str(auth_data.account_id), workspace_id)
+        row = TenantService.find_workspace_for_account(str(auth_data.account_id), workspace_id, session=session)
         if row is None:
             raise NotFound("workspace not found")
         tenant, membership = row
@@ -200,7 +200,7 @@ class WorkspaceMembersApi(Resource):
             raise BadRequest(str(exc))
 
         normalized_email = body.email.lower()
-        member = AccountService.get_account_by_email_with_case_fallback(session, normalized_email)
+        member = AccountService.get_account_by_email_with_case_fallback(normalized_email, session=session)
         if member is None:
             # invite_new_member just created or fetched this account.
             raise RuntimeError("invited member missing from DB after invite")
@@ -218,11 +218,12 @@ class WorkspaceMembersApi(Resource):
 
 @openapi_ns.route("/workspaces/<string:workspace_id>/members/<string:member_id>")
 class WorkspaceMemberApi(Resource):
-    """Remove a member.
+    """Remove a member (DELETE) or change a member's role (PUT).
 
     Self-removal and owner-removal are explicitly rejected by the service
     layer (CannotOperateSelfError, NoPermissionError) — both surface as
-    400 per the spec, with the service's message preserved.
+    400 per the spec, with the service's message preserved. Owner can never be
+    assigned via PUT (closed enum); admin cannot demote the standing owner.
     """
 
     @auth_router.guard_workspace(
@@ -249,15 +250,6 @@ class WorkspaceMemberApi(Resource):
             raise NotFound(str(exc))
 
         return MemberActionResponse()
-
-
-@openapi_ns.route("/workspaces/<string:workspace_id>/members/<string:member_id>/role")
-class WorkspaceMemberRoleApi(Resource):
-    """Change a member's role.
-
-    Owner cannot be assigned here (closed enum). Admin cannot demote the
-    standing owner (service NoPermissionError → 400, per spec).
-    """
 
     @auth_router.guard_workspace(
         scope=Scope.WORKSPACE_WRITE,

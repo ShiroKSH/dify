@@ -130,7 +130,7 @@ def build_app_describe_response(app: App, fields: set[str] | None) -> AppDescrib
     return AppDescribeResponse(info=info, parameters=parameters, input_schema=input_schema)
 
 
-@openapi_ns.route("/apps/<string:app_id>/describe")
+@openapi_ns.route("/apps/<string:app_id>")
 class AppDescribeApi(AppReadResource):
     @auth_router.guard(
         scope=Scope.APPS_READ,
@@ -191,7 +191,7 @@ class AppListApi(Resource):
                 str(app.id), str(app.maintainer) if app.maintainer else None, str(auth_data.account_id)
             ):
                 return empty
-            tenant_name = TenantService.get_tenant_name(session, workspace_id)
+            tenant_name = TenantService.get_tenant_name(workspace_id, session=session)
             item = AppListRow(
                 id=str(app.id),
                 name=app.name,
@@ -224,7 +224,7 @@ class AppListApi(Resource):
 
         tenant_name = None
         if pagination.items:
-            tenant_name = TenantService.get_tenant_name(session, workspace_id)
+            tenant_name = TenantService.get_tenant_name(workspace_id, session=session)
 
         items = [
             AppListRow(

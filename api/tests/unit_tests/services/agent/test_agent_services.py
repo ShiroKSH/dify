@@ -508,9 +508,7 @@ def test_load_agent_app_composer_exposes_draft_save_only(monkeypatch: pytest.Mon
     monkeypatch.setattr(AgentComposerService, "_serialize_version", lambda _version: None)
     monkeypatch.setattr(AgentComposerService, "_serialize_draft", lambda _draft: {"id": "draft-1"})
 
-    result = AgentComposerService.load_agent_app_composer(
-        session=session, tenant_id="tenant-1", app_id="app-1"
-    )
+    result = AgentComposerService.load_agent_app_composer(session=session, tenant_id="tenant-1", app_id="app-1")
 
     assert result["save_options"] == [ComposerSaveStrategy.SAVE_TO_CURRENT_VERSION.value]
 
@@ -1777,7 +1775,7 @@ def test_composer_create_agents_syncs_active_config_has_model(monkeypatch: pytes
     )
 
     class FakeAppService:
-        def create_app(self, tenant_id, params, account):
+        def create_app(self, tenant_id, params, account, *, session):
             created_apps.append((tenant_id, params, account))
             return SimpleNamespace(id="app-agent-1")
 
@@ -1846,19 +1844,14 @@ def test_composer_require_account(monkeypatch: pytest.MonkeyPatch):
     account = SimpleNamespace(id="account-1")
     session = SimpleNamespace(get=lambda model, account_id: account)
 
-    assert (
-        AgentComposerService._require_account(session=session, account_id="account-1")
-        is account
-    )
+    assert AgentComposerService._require_account(session=session, account_id="account-1") is account
 
 
 def test_composer_require_account_raises_when_missing(monkeypatch: pytest.MonkeyPatch):
     session = SimpleNamespace(get=lambda model, account_id: None)
 
     with pytest.raises(ValueError, match="Account not found"):
-        AgentComposerService._require_account(
-            session=session, account_id="missing-account"
-        )
+        AgentComposerService._require_account(session=session, account_id="missing-account")
 
 
 def test_composer_create_roster_agent_rolls_back_name_conflict(monkeypatch: pytest.MonkeyPatch):
@@ -1866,7 +1859,7 @@ def test_composer_create_roster_agent_rolls_back_name_conflict(monkeypatch: pyte
     session = fake_session
 
     class FakeAppService:
-        def create_app(self, tenant_id, params, account):
+        def create_app(self, tenant_id, params, account, *, session):
             raise IntegrityError("insert apps", params, Exception("duplicate"))
 
     monkeypatch.setattr(composer_service, "AppService", FakeAppService)
@@ -1891,7 +1884,7 @@ def test_composer_create_roster_agent_raises_when_backing_agent_missing(monkeypa
     session = fake_session
 
     class FakeAppService:
-        def create_app(self, tenant_id, params, account):
+        def create_app(self, tenant_id, params, account, *, session):
             return SimpleNamespace(id="app-agent-1")
 
     class FakeAgentRosterService:
@@ -2006,30 +1999,16 @@ def test_composer_version_helpers_and_lookup_errors(monkeypatch: pytest.MonkeyPa
         operation=AgentConfigRevisionOperation.SAVE_CURRENT_VERSION,
         version_note="updated",
     )
-    workflow = AgentComposerService._get_draft_workflow(
-        session=session, tenant_id="tenant-1", app_id="app-1"
-    )
+    workflow = AgentComposerService._get_draft_workflow(session=session, tenant_id="tenant-1", app_id="app-1")
 
     with pytest.raises(ValueError):
-        AgentComposerService._get_draft_workflow(
-            session=session, tenant_id="tenant-1", app_id="missing"
-        )
+        AgentComposerService._get_draft_workflow(session=session, tenant_id="tenant-1", app_id="missing")
     assert (
-        AgentComposerService._require_agent(
-            session=session, tenant_id="tenant-1", agent_id="agent-1"
-        ).id
-        == "agent-1"
+        AgentComposerService._require_agent(session=session, tenant_id="tenant-1", agent_id="agent-1").id == "agent-1"
     )
     with pytest.raises(composer_service.AgentNotFoundError):
-        AgentComposerService._require_agent(
-            session=session, tenant_id="tenant-1", agent_id=None
-        )
-    assert (
-        AgentComposerService._get_agent_if_present(
-            session=session, tenant_id="tenant-1", agent_id="agent-1"
-        )
-        is None
-    )
+        AgentComposerService._require_agent(session=session, tenant_id="tenant-1", agent_id=None)
+    assert AgentComposerService._get_agent_if_present(session=session, tenant_id="tenant-1", agent_id="agent-1") is None
     assert (
         AgentComposerService._require_version(
             session=session,
@@ -3250,7 +3229,7 @@ class TestAgentAppBackingAgent:
         captured: dict[str, object] = {}
 
         class FakeAppService:
-            def create_app(self, tenant_id: str, params, account: object) -> object:
+            def create_app(self, tenant_id: str, params, account: object, *, session) -> object:
                 captured["tenant_id"] = tenant_id
                 captured["params"] = params
                 captured["account"] = account
@@ -3319,7 +3298,7 @@ class TestAgentAppBackingAgent:
         captured: dict[str, object] = {}
 
         class FakeAppService:
-            def create_app(self, tenant_id: str, params, account: object) -> object:
+            def create_app(self, tenant_id: str, params, account: object, *, session) -> object:
                 captured["params"] = params
                 return target_app
 
@@ -3381,7 +3360,7 @@ class TestAgentAppBackingAgent:
         monkeypatch.setattr(service, "_next_duplicate_agent_name", lambda **_: "Iris copy")
 
         class FakeAppService:
-            def create_app(self, tenant_id: str, params, account: object) -> object:
+            def create_app(self, tenant_id: str, params, account: object, *, session) -> object:
                 return target_app
 
         access_mode_updates = []
@@ -4670,12 +4649,7 @@ def test_resolve_bound_agent_id_queries_active_roster_agent(monkeypatch: pytest.
     from types import SimpleNamespace
 
     session = SimpleNamespace(scalar=lambda stmt: "agent-9")
-    assert (
-        AgentComposerService.resolve_bound_agent_id(
-            session=session, tenant_id="t-1", app_id="app-1"
-        )
-        == "agent-9"
-    )
+    assert AgentComposerService.resolve_bound_agent_id(session=session, tenant_id="t-1", app_id="app-1") == "agent-9"
 
 
 def test_resolve_workflow_node_agent_id_degrades_without_workflow_or_binding(monkeypatch: pytest.MonkeyPatch):
@@ -4687,9 +4661,7 @@ def test_resolve_workflow_node_agent_id_degrades_without_workflow_or_binding(mon
 
     monkeypatch.setattr(AgentComposerService, "_get_draft_workflow", classmethod(boom))
     assert (
-        AgentComposerService.resolve_workflow_node_agent_id(
-            session=session, tenant_id="t", app_id="a", node_id="n"
-        )
+        AgentComposerService.resolve_workflow_node_agent_id(session=session, tenant_id="t", app_id="a", node_id="n")
         is None
     )
 
@@ -4698,9 +4670,7 @@ def test_resolve_workflow_node_agent_id_degrades_without_workflow_or_binding(mon
     )
     monkeypatch.setattr(AgentComposerService, "_get_workflow_binding", classmethod(lambda cls, **kwargs: None))
     assert (
-        AgentComposerService.resolve_workflow_node_agent_id(
-            session=session, tenant_id="t", app_id="a", node_id="n"
-        )
+        AgentComposerService.resolve_workflow_node_agent_id(session=session, tenant_id="t", app_id="a", node_id="n")
         is None
     )
 
@@ -4710,9 +4680,7 @@ def test_resolve_workflow_node_agent_id_degrades_without_workflow_or_binding(mon
         classmethod(lambda cls, **kwargs: SimpleNamespace(agent_id="agent-7")),
     )
     assert (
-        AgentComposerService.resolve_workflow_node_agent_id(
-            session=session, tenant_id="t", app_id="a", node_id="n"
-        )
+        AgentComposerService.resolve_workflow_node_agent_id(session=session, tenant_id="t", app_id="a", node_id="n")
         == "agent-7"
     )
 

@@ -101,7 +101,9 @@ class AppAnnotationService:
         )
 
     @classmethod
-    def up_insert_app_annotation_from_message(cls, session: Session, args: UpsertAnnotationArgs, app_id: str) -> MessageAnnotation:
+    def up_insert_app_annotation_from_message(
+        cls, session: Session, args: UpsertAnnotationArgs, app_id: str
+    ) -> MessageAnnotation:
         # get app info
         current_user, current_tenant_id = current_account_with_tenant()
         app = session.scalar(
@@ -118,9 +120,7 @@ class AppAnnotationService:
         raw_message_id = args.get("message_id")
         if raw_message_id:
             message_id = str(raw_message_id)
-            message = session.scalar(
-                select(Message).where(Message.id == message_id, Message.app_id == app.id).limit(1)
-            )
+            message = session.scalar(select(Message).where(Message.id == message_id, Message.app_id == app.id).limit(1))
 
             if not message:
                 raise NotFound("Message Not Exists.")
@@ -279,7 +279,9 @@ class AppAnnotationService:
         return annotations
 
     @classmethod
-    def insert_app_annotation_directly(cls, session: Session, args: InsertAnnotationArgs, app_id: str) -> MessageAnnotation:
+    def insert_app_annotation_directly(
+        cls, session: Session, args: InsertAnnotationArgs, app_id: str
+    ) -> MessageAnnotation:
         # get app info
         current_user, current_tenant_id = current_account_with_tenant()
         app = session.scalar(
@@ -314,7 +316,10 @@ class AppAnnotationService:
 
     @classmethod
     def update_app_annotation_directly(
-            cls, args: UpdateAnnotationArgs, annotation_ref: AnnotationRef, session: Session,
+        cls,
+        args: UpdateAnnotationArgs,
+        annotation_ref: AnnotationRef,
+        session: Session,
     ):
         annotation = cls._get_annotation_by_ref(annotation_ref, session)
 
@@ -597,7 +602,7 @@ class AppAnnotationService:
         message_id: str,
         from_source: str,
         score: float,
-    ):
+    ) -> None:
         # add hit count to annotation
         session.execute(
             update(MessageAnnotation)
@@ -620,7 +625,9 @@ class AppAnnotationService:
         session.flush()
 
     @classmethod
-    def get_app_annotation_setting_by_app_id(cls, session: Session, app_id: str) -> AnnotationSettingDict | AnnotationSettingDisabledDict:
+    def get_app_annotation_setting_by_app_id(
+        cls, session: Session, app_id: str
+    ) -> AnnotationSettingDict | AnnotationSettingDisabledDict:
         _, current_tenant_id = current_account_with_tenant()
         # get app info
         app = session.scalar(
@@ -656,7 +663,7 @@ class AppAnnotationService:
 
     @classmethod
     def update_app_annotation_setting(
-            cls, session: Session, app_id: str, annotation_setting_id: str, args: UpdateAnnotationSettingArgs
+        cls, session: Session, app_id: str, annotation_setting_id: str, args: UpdateAnnotationSettingArgs
     ) -> AnnotationSettingDict:
         current_user, current_tenant_id = current_account_with_tenant()
         # get app info

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from typing import cast
-from unittest.mock import ANY, MagicMock, patch
+from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
 import pytest
@@ -159,6 +159,7 @@ class TestOAuthServerServiceTokenOperations:
 
     def test_validate_access_token_returns_none_when_not_found(self, mock_redis, db_session_with_containers: Session):
         mock_redis.get.return_value = None
+        session = MagicMock()
 
         result = OAuthServerService.validate_oauth_access_token(db_session_with_containers, "client-1", "missing-token")
 
@@ -174,4 +175,4 @@ class TestOAuthServerServiceTokenOperations:
             )
 
         assert result is expected_user
-        mock_load.assert_called_once_with("user-88", ANY)
+        mock_load.assert_called_once_with("user-88", db_session_with_containers)

@@ -4,8 +4,8 @@ from typing import Any
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from libs.helper import to_timestamp
 from models import Account
@@ -103,29 +103,35 @@ def _agent_soul_config_json(agent_soul: AgentSoulConfig | dict[str, Any]) -> dic
 class AgentComposerService:
     @classmethod
     def load_workflow_composer(
-            cls, *, session: Session, tenant_id: str, app_id: str, node_id: str, account_id: str | None = None, snapshot_id: str | None = None
+        cls,
+        *,
+        session: Session,
+        tenant_id: str,
+        app_id: str,
+        node_id: str,
+        account_id: str | None = None,
+        snapshot_id: str | None = None,
     ) -> dict[str, Any]:
-        workflow = cls._get_draft_workflow(session=session,
-                                           tenant_id=tenant_id, app_id=app_id)
-        binding = cls._get_workflow_binding(session=session,
-                                            tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id)
+        workflow = cls._get_draft_workflow(session=session, tenant_id=tenant_id, app_id=app_id)
+        binding = cls._get_workflow_binding(
+            session=session, tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id
+        )
         if not binding:
             if snapshot_id:
                 raise AgentVersionNotFoundError()
             return cls._empty_workflow_state(app_id=app_id, workflow_id=workflow.id, node_id=node_id)
 
-        agent = cls._get_agent_if_present(session=session,
-                                          tenant_id=tenant_id, agent_id=binding.agent_id)
+        agent = cls._get_agent_if_present(session=session, tenant_id=tenant_id, agent_id=binding.agent_id)
         version = cls._workflow_composer_version(
             session=session,
-
             tenant_id=tenant_id,
             binding=binding,
             agent=agent,
             snapshot_id=snapshot_id,
         )
-        return cls._serialize_workflow_state(session=session,
-                                             binding=binding, agent=agent, version=version, account_id=account_id)
+        return cls._serialize_workflow_state(
+            session=session, binding=binding, agent=agent, version=version, account_id=account_id
+        )
 
     @classmethod
     def _workflow_composer_version(
@@ -153,9 +159,7 @@ class AgentComposerService:
                     raise AgentVersionNotFoundError()
             else:
                 raise AgentVersionNotFoundError()
-            return cls._require_version(
-                session=session,
-                tenant_id=tenant_id, agent_id=agent.id, version_id=snapshot_id)
+            return cls._require_version(session=session, tenant_id=tenant_id, agent_id=agent.id, version_id=snapshot_id)
 
         version_id = (
             agent.active_config_snapshot_id
@@ -164,7 +168,6 @@ class AgentComposerService:
         )
         return cls._get_version_if_present(
             session=session,
-
             tenant_id=tenant_id,
             agent_id=agent.id if agent else None,
             version_id=version_id,
@@ -172,19 +175,25 @@ class AgentComposerService:
 
     @classmethod
     def save_workflow_composer(
-            cls, *, session: Session, tenant_id: str, app_id: str, node_id: str, account_id: str, payload: ComposerSavePayload
+        cls,
+        *,
+        session: Session,
+        tenant_id: str,
+        app_id: str,
+        node_id: str,
+        account_id: str,
+        payload: ComposerSavePayload,
     ) -> dict[str, Any]:
         if payload.variant != ComposerVariant.WORKFLOW:
             raise ValueError("Workflow composer endpoint only accepts workflow variant")
 
         _backfill_cli_tool_ids(payload.agent_soul)
         _validate_composer_payload_for_strategy(payload)
-        cls.validate_knowledge_datasets(session=session,
-                                        tenant_id=tenant_id, agent_soul=payload.agent_soul)
-        workflow = cls._get_draft_workflow(session=session,
-                                           tenant_id=tenant_id, app_id=app_id)
-        binding = cls._get_workflow_binding(session=session,
-                                            tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id)
+        cls.validate_knowledge_datasets(session=session, tenant_id=tenant_id, agent_soul=payload.agent_soul)
+        workflow = cls._get_draft_workflow(session=session, tenant_id=tenant_id, app_id=app_id)
+        binding = cls._get_workflow_binding(
+            session=session, tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id
+        )
 
         match payload.save_strategy:
             case ComposerSaveStrategy.NODE_JOB_ONLY:
@@ -200,13 +209,11 @@ class AgentComposerService:
                 )
             case ComposerSaveStrategy.SAVE_TO_CURRENT_VERSION:
                 binding = cls._save_to_current_version(
-                    session=session,
-                    tenant_id=tenant_id, account_id=account_id, binding=binding, payload=payload
+                    session=session, tenant_id=tenant_id, account_id=account_id, binding=binding, payload=payload
                 )
             case ComposerSaveStrategy.SAVE_AS_NEW_VERSION:
                 binding = cls._save_as_new_version(
-                    session=session,
-                    tenant_id=tenant_id, account_id=account_id, binding=binding, payload=payload
+                    session=session, tenant_id=tenant_id, account_id=account_id, binding=binding, payload=payload
                 )
             case ComposerSaveStrategy.SAVE_AS_NEW_AGENT:
                 binding = cls._save_as_new_agent(
@@ -221,13 +228,11 @@ class AgentComposerService:
                 )
             case ComposerSaveStrategy.SAVE_TO_ROSTER:
                 binding = cls._save_to_roster(
-                    session=session,
-                    tenant_id=tenant_id, account_id=account_id, binding=binding, payload=payload
+                    session=session, tenant_id=tenant_id, account_id=account_id, binding=binding, payload=payload
                 )
 
         session.flush()
-        agent = cls._get_agent_if_present(session=session,
-                                          tenant_id=tenant_id, agent_id=binding.agent_id)
+        agent = cls._get_agent_if_present(session=session, tenant_id=tenant_id, agent_id=binding.agent_id)
         version_id = (
             agent.active_config_snapshot_id
             if agent and binding.binding_type == WorkflowAgentBindingType.ROSTER_AGENT
@@ -239,8 +244,9 @@ class AgentComposerService:
             agent_id=agent.id if agent else None,
             version_id=version_id,
         )
-        state = cls._serialize_workflow_state(session=session,
-                                              binding=binding, agent=agent, version=version, account_id=account_id)
+        state = cls._serialize_workflow_state(
+            session=session, binding=binding, agent=agent, version=version, account_id=account_id
+        )
         state["validation"] = cls.collect_validation_findings(
             session=session,
             tenant_id=tenant_id,
@@ -262,32 +268,29 @@ class AgentComposerService:
         source_snapshot_id: str | None = None,
         idempotency_key: str | None = None,
     ) -> dict[str, Any]:
-        workflow = cls._get_draft_workflow(session=session,
-                                           tenant_id=tenant_id, app_id=app_id)
+        workflow = cls._get_draft_workflow(session=session, tenant_id=tenant_id, app_id=app_id)
         binding = cls._require_binding(
-            cls._get_workflow_binding(session=session,
-                                      tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id)
+            cls._get_workflow_binding(session=session, tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id)
         )
 
         if binding.binding_type == WorkflowAgentBindingType.INLINE_AGENT and idempotency_key:
-            agent = cls._get_agent_if_present(session=session,
-                                              tenant_id=tenant_id, agent_id=binding.agent_id)
+            agent = cls._get_agent_if_present(session=session, tenant_id=tenant_id, agent_id=binding.agent_id)
             version = cls._get_version_if_present(
                 session=session,
                 tenant_id=tenant_id,
                 agent_id=agent.id if agent else None,
                 version_id=binding.current_snapshot_id,
             )
-            return cls._serialize_workflow_state(session=session,
-                                                 binding=binding, agent=agent, version=version, account_id=account_id)
+            return cls._serialize_workflow_state(
+                session=session, binding=binding, agent=agent, version=version, account_id=account_id
+            )
 
         if binding.binding_type != WorkflowAgentBindingType.ROSTER_AGENT:
             raise InvalidComposerConfigError("Workflow agent node must be bound to a roster agent.")
         if binding.agent_id != source_agent_id:
             raise InvalidComposerConfigError("Source agent does not match the current workflow node binding.")
 
-        source_agent = cls._require_agent(session=session,
-                                          tenant_id=tenant_id, agent_id=source_agent_id)
+        source_agent = cls._require_agent(session=session, tenant_id=tenant_id, agent_id=source_agent_id)
         if source_agent.scope != AgentScope.ROSTER or source_agent.status != AgentStatus.ACTIVE:
             raise InvalidComposerConfigError("Source agent must be an active roster agent.")
         source_version = cls._require_version(
@@ -338,16 +341,13 @@ class AgentComposerService:
             version_id=inline_agent.active_config_snapshot_id,
         )
         return cls._serialize_workflow_state(
-            session=session,
-            binding=binding, agent=inline_agent, version=version, account_id=account_id
+            session=session, binding=binding, agent=inline_agent, version=version, account_id=account_id
         )
 
     @classmethod
     def load_agent_app_composer(cls, *, session: Session, tenant_id: str, app_id: str) -> dict[str, Any]:
-        agent = cls._require_agent_app_agent(session=session,
-                                             tenant_id=tenant_id, app_id=app_id)
-        return cls._load_agent_composer_for_agent(session=session,
-                                                  tenant_id=tenant_id, agent=agent)
+        agent = cls._require_agent_app_agent(session=session, tenant_id=tenant_id, app_id=app_id)
+        return cls._load_agent_composer_for_agent(session=session, tenant_id=tenant_id, agent=agent)
 
     @classmethod
     def load_agent_composer(cls, *, session: Session, tenant_id: str, agent_id: str) -> dict[str, Any]:
@@ -365,8 +365,7 @@ class AgentComposerService:
             created_by=agent.updated_by or agent.created_by,
         )
         version = cls._get_version_if_present(
-            session=session,
-            tenant_id=tenant_id, agent_id=agent.id, version_id=agent.active_config_snapshot_id
+            session=session, tenant_id=tenant_id, agent_id=agent.id, version_id=agent.active_config_snapshot_id
         )
         return {
             "variant": ComposerVariant.AGENT_APP.value,
@@ -383,7 +382,7 @@ class AgentComposerService:
 
     @classmethod
     def save_agent_app_composer(
-            cls, *, session: Session, tenant_id: str, app_id: str, account_id: str, payload: ComposerSavePayload
+        cls, *, session: Session, tenant_id: str, app_id: str, account_id: str, payload: ComposerSavePayload
     ) -> dict[str, Any]:
         if payload.variant != ComposerVariant.AGENT_APP:
             raise ValueError("Agent App composer endpoint only accepts agent_app variant")
@@ -395,11 +394,9 @@ class AgentComposerService:
             raise ValueError("agent_soul is required")
         _backfill_cli_tool_ids(payload.agent_soul)
         _validate_composer_payload_for_strategy(payload)
-        cls.validate_knowledge_datasets(session=session,
-                                        tenant_id=tenant_id, agent_soul=payload.agent_soul)
+        cls.validate_knowledge_datasets(session=session, tenant_id=tenant_id, agent_soul=payload.agent_soul)
 
-        agent = cls._get_agent_app_agent(session=session,
-                                         tenant_id=tenant_id, app_id=app_id)
+        agent = cls._get_agent_app_agent(session=session, tenant_id=tenant_id, app_id=app_id)
         if not agent:
             agent = Agent(
                 tenant_id=tenant_id,
@@ -430,7 +427,7 @@ class AgentComposerService:
 
     @classmethod
     def save_agent_composer(
-            cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str, payload: ComposerSavePayload
+        cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str, payload: ComposerSavePayload
     ) -> dict[str, Any]:
         if payload.variant != ComposerVariant.AGENT_APP:
             raise ValueError("Agent composer endpoint only accepts agent_app variant")
@@ -442,10 +439,8 @@ class AgentComposerService:
             raise ValueError("agent_soul is required")
         _backfill_cli_tool_ids(payload.agent_soul)
         _validate_composer_payload_for_strategy(payload)
-        cls.validate_knowledge_datasets(session=session,
-                                        tenant_id=tenant_id, agent_soul=payload.agent_soul)
-        agent = cls._require_agent(session=session,
-                                   tenant_id=tenant_id, agent_id=agent_id)
+        cls.validate_knowledge_datasets(session=session, tenant_id=tenant_id, agent_soul=payload.agent_soul)
+        agent = cls._require_agent(session=session, tenant_id=tenant_id, agent_id=agent_id)
         return cls._save_agent_composer_for_agent(
             session=session,
             tenant_id=tenant_id,
@@ -456,7 +451,7 @@ class AgentComposerService:
 
     @classmethod
     def _save_agent_composer_for_agent(
-            cls, *, session: Session, tenant_id: str, agent: Agent, account_id: str, payload: ComposerSavePayload
+        cls, *, session: Session, tenant_id: str, agent: Agent, account_id: str, payload: ComposerSavePayload
     ) -> dict[str, Any]:
         if payload.agent_soul is None:
             raise ValueError("agent_soul is required")
@@ -478,8 +473,7 @@ class AgentComposerService:
         )
 
         session.flush()
-        state = cls.load_agent_composer(session=session,
-                                        tenant_id=tenant_id, agent_id=agent.id)
+        state = cls.load_agent_composer(session=session, tenant_id=tenant_id, agent_id=agent.id)
         state["validation"] = cls.collect_validation_findings(
             session=session,
             tenant_id=tenant_id,
@@ -519,8 +513,9 @@ class AgentComposerService:
         return _agent_soul_config_json(agent_soul) == _agent_soul_config_json(active_version.config_snapshot_dict)
 
     @classmethod
-    def _has_publish_visible_revision(cls, *,   session: Session,
-                                      tenant_id: str, agent_id: str, snapshot_id: str) -> bool:
+    def _has_publish_visible_revision(
+        cls, *, session: Session, tenant_id: str, agent_id: str, snapshot_id: str
+    ) -> bool:
         revisions = session.scalars(
             select(AgentConfigRevision.operation).where(
                 AgentConfigRevision.tenant_id == tenant_id,
@@ -542,15 +537,13 @@ class AgentComposerService:
 
     @classmethod
     def publish_agent_app_draft(
-            cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str, version_note: str | None = None
+        cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str, version_note: str | None = None
     ) -> dict[str, Any]:
-        agent = cls._require_agent(session=session,
-                                   tenant_id=tenant_id, agent_id=agent_id)
+        agent = cls._require_agent(session=session, tenant_id=tenant_id, agent_id=agent_id)
         if agent.scope != AgentScope.ROSTER or agent.source != AgentSource.AGENT_APP:
             raise AgentNotFoundError()
         draft = cls._get_or_create_agent_draft(
             session=session,
-
             tenant_id=tenant_id,
             agent=agent,
             draft_type=AgentConfigDraftType.DRAFT,
@@ -566,17 +559,17 @@ class AgentComposerService:
                 version_note=version_note,
             )
         )
-        cls.validate_knowledge_datasets(session=session,
-                                        tenant_id=tenant_id, agent_soul=agent_soul)
-        version = cls._create_config_version(session=session,
-                                             tenant_id=tenant_id,
-                                             agent_id=agent.id,
-                                             account_id=account_id,
-                                             agent_soul=agent_soul,
-                                             operation=AgentConfigRevisionOperation.PUBLISH_DRAFT,
-                                             version_note=version_note,
-                                             previous_snapshot_id=agent.active_config_snapshot_id,
-                                             )
+        cls.validate_knowledge_datasets(session=session, tenant_id=tenant_id, agent_soul=agent_soul)
+        version = cls._create_config_version(
+            session=session,
+            tenant_id=tenant_id,
+            agent_id=agent.id,
+            account_id=account_id,
+            agent_soul=agent_soul,
+            operation=AgentConfigRevisionOperation.PUBLISH_DRAFT,
+            version_note=version_note,
+            previous_snapshot_id=agent.active_config_snapshot_id,
+        )
         agent.active_config_snapshot_id = version.id
         agent.active_config_has_model = agent_soul_has_model(agent_soul)
         agent.active_config_is_published = True
@@ -593,26 +586,24 @@ class AgentComposerService:
 
     @classmethod
     def checkout_agent_app_build_draft(
-            cls, *, session: Session,  tenant_id: str, agent_id: str, account_id: str, force: bool = False
+        cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str, force: bool = False
     ) -> dict[str, Any]:
-        agent = cls._require_agent(session=session,
-                                   tenant_id=tenant_id, agent_id=agent_id)
+        agent = cls._require_agent(session=session, tenant_id=tenant_id, agent_id=agent_id)
         normal_draft = cls._get_or_create_agent_draft(
             session=session,
-
             tenant_id=tenant_id,
             agent=agent,
             draft_type=AgentConfigDraftType.DRAFT,
             account_id=None,
             created_by=account_id,
         )
-        build_draft = cls._get_agent_draft(session=session,
-
-                                           tenant_id=tenant_id,
-                                           agent_id=agent.id,
-                                           draft_type=AgentConfigDraftType.DEBUG_BUILD,
-                                           account_id=account_id,
-                                           )
+        build_draft = cls._get_agent_draft(
+            session=session,
+            tenant_id=tenant_id,
+            agent_id=agent.id,
+            draft_type=AgentConfigDraftType.DEBUG_BUILD,
+            account_id=account_id,
+        )
         if build_draft is not None and not force:
             return cls._serialize_build_draft_state(build_draft)
         if build_draft is None:
@@ -632,7 +623,9 @@ class AgentComposerService:
         return cls._serialize_build_draft_state(build_draft)
 
     @classmethod
-    def load_agent_app_build_draft(cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str) -> dict[str, Any]:
+    def load_agent_app_build_draft(
+        cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str
+    ) -> dict[str, Any]:
         build_draft = cls._get_agent_draft(
             session=session,
             tenant_id=tenant_id,
@@ -646,16 +639,14 @@ class AgentComposerService:
 
     @classmethod
     def save_agent_app_build_draft(
-            cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str, payload: ComposerSavePayload
+        cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str, payload: ComposerSavePayload
     ) -> dict[str, Any]:
         if payload.agent_soul is None:
             raise ValueError("agent_soul is required")
         _backfill_cli_tool_ids(payload.agent_soul)
         ComposerConfigValidator.validate_draft_save_payload(payload)
-        cls.validate_knowledge_datasets(session=session,
-                                        tenant_id=tenant_id, agent_soul=payload.agent_soul)
-        agent = cls._require_agent(session=session,
-                                   tenant_id=tenant_id, agent_id=agent_id)
+        cls.validate_knowledge_datasets(session=session, tenant_id=tenant_id, agent_soul=payload.agent_soul)
+        agent = cls._require_agent(session=session, tenant_id=tenant_id, agent_id=agent_id)
         build_draft = cls._save_agent_draft(
             session=session,
             tenant_id=tenant_id,
@@ -669,12 +660,12 @@ class AgentComposerService:
         return cls._serialize_build_draft_state(build_draft)
 
     @classmethod
-    def apply_agent_app_build_draft(cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str) -> dict[str, Any]:
-        agent = cls._require_agent(session=session,
-                                   tenant_id=tenant_id, agent_id=agent_id)
+    def apply_agent_app_build_draft(
+        cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str
+    ) -> dict[str, Any]:
+        agent = cls._require_agent(session=session, tenant_id=tenant_id, agent_id=agent_id)
         build_draft = cls._get_agent_draft(
             session=session,
-
             tenant_id=tenant_id,
             agent_id=agent.id,
             draft_type=AgentConfigDraftType.DEBUG_BUILD,
@@ -685,7 +676,6 @@ class AgentComposerService:
         applied_agent_soul = AgentSoulConfig.model_validate(build_draft.config_snapshot_dict)
         normal_draft = cls._save_agent_draft(
             session=session,
-
             tenant_id=tenant_id,
             agent=agent,
             draft_type=AgentConfigDraftType.DRAFT,
@@ -696,7 +686,6 @@ class AgentComposerService:
         )
         agent.active_config_is_published = cls._agent_soul_matches_active_config(
             session=session,
-
             tenant_id=tenant_id,
             agent=agent,
             agent_soul=applied_agent_soul,
@@ -707,10 +696,11 @@ class AgentComposerService:
         return {"result": "success", "draft": cls._serialize_draft(normal_draft)}
 
     @classmethod
-    def discard_agent_app_build_draft(cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str) -> dict[str, Any]:
+    def discard_agent_app_build_draft(
+        cls, *, session: Session, tenant_id: str, agent_id: str, account_id: str
+    ) -> dict[str, Any]:
         build_draft = cls._get_agent_draft(
             session=session,
-
             tenant_id=tenant_id,
             agent_id=agent_id,
             draft_type=AgentConfigDraftType.DEBUG_BUILD,
@@ -752,7 +742,9 @@ class AgentComposerService:
         return findings
 
     @classmethod
-    def validate_knowledge_datasets(cls, *, session: Session, tenant_id: str, agent_soul: AgentSoulConfig | None) -> None:
+    def validate_knowledge_datasets(
+        cls, *, session: Session, tenant_id: str, agent_soul: AgentSoulConfig | None
+    ) -> None:
         """Hard-validate tenant-scoped knowledge set datasets before saving.
 
         DTO validators own set shape, duplicate set ids/names, and duplicate
@@ -762,8 +754,9 @@ class AgentComposerService:
         """
         if agent_soul is None:
             return
-        missing_ids = list_missing_tenant_knowledge_dataset_ids(session=session,
-                                                                tenant_id=tenant_id, agent_soul=agent_soul)
+        missing_ids = list_missing_tenant_knowledge_dataset_ids(
+            session=session, tenant_id=tenant_id, agent_soul=agent_soul
+        )
         if missing_ids:
             raise InvalidComposerConfigError(
                 "knowledge_dataset_not_found: knowledge sets reference missing or out-of-scope datasets: "
@@ -786,15 +779,17 @@ class AgentComposerService:
         )
 
     @classmethod
-    def resolve_workflow_node_agent_id(cls, *, session: Session, tenant_id: str, app_id: str, node_id: str) -> str | None:
+    def resolve_workflow_node_agent_id(
+        cls, *, session: Session, tenant_id: str, app_id: str, node_id: str
+    ) -> str | None:
         """The draft workflow node binding's agent id, if any (validate-endpoint context)."""
         try:
-            workflow = cls._get_draft_workflow(session=session,
-                                               tenant_id=tenant_id, app_id=app_id)
+            workflow = cls._get_draft_workflow(session=session, tenant_id=tenant_id, app_id=app_id)
         except ValueError:
             return None
-        binding = cls._get_workflow_binding(session=session,
-                                            tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id)
+        binding = cls._get_workflow_binding(
+            session=session, tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id
+        )
         return binding.agent_id if binding else None
 
     @classmethod
@@ -846,25 +841,26 @@ class AgentComposerService:
         return findings
 
     @classmethod
-    def get_workflow_candidates(cls, *, session: Session, tenant_id: str, app_id: str, node_id: str, user_id: str) -> dict[str, Any]:
+    def get_workflow_candidates(
+        cls, *, session: Session, tenant_id: str, app_id: str, node_id: str, user_id: str
+    ) -> dict[str, Any]:
         """Slash-menu data source for the workflow Agent node composer (ENG-615)."""
         from services.agent.composer_candidates import previous_node_output_candidates, soul_candidates
 
         try:
-            workflow = cls._get_draft_workflow(session=session,
-                                               tenant_id=tenant_id, app_id=app_id)
+            workflow = cls._get_draft_workflow(session=session, tenant_id=tenant_id, app_id=app_id)
         except ValueError:
             workflow = None
 
         node_job: WorkflowNodeJobConfig | None = None
         agent_soul: AgentSoulConfig | None = None
         if workflow is not None:
-            binding = cls._get_workflow_binding(session=session,
-                                                tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id)
+            binding = cls._get_workflow_binding(
+                session=session, tenant_id=tenant_id, workflow_id=workflow.id, node_id=node_id
+            )
             if binding is not None:
                 node_job = cls._parse_node_job(binding)
-                agent_soul = cls._load_binding_soul(session=session,
-                                                    tenant_id=tenant_id, binding=binding)
+                agent_soul = cls._load_binding_soul(session=session, tenant_id=tenant_id, binding=binding)
 
         truncated = False
         previous_outputs: list[dict[str, Any]] = []
@@ -873,21 +869,22 @@ class AgentComposerService:
                 graph=workflow.graph_dict,
                 node_id=node_id,
                 declared_outputs_loader=lambda nid: cls._binding_declared_outputs(
-                    session=session,
-                    tenant_id=tenant_id, workflow_id=workflow.id, node_id=nid
+                    session=session, tenant_id=tenant_id, workflow_id=workflow.id, node_id=nid
                 ),
                 draft_variables_loader=lambda nid: cls._draft_node_variables(
                     session=session, app_id=app_id, node_id=nid, user_id=user_id
                 ),
                 system_variables_loader=lambda: cls._draft_system_variables(
-                    session=session, app_id=app_id, user_id=user_id),
+                    session=session, app_id=app_id, user_id=user_id
+                ),
             )
             truncated = truncated or outputs_truncated
 
         soul_lists, soul_truncated = soul_candidates(
             agent_soul=agent_soul,
-            dataset_lookup=lambda ids: get_tenant_knowledge_dataset_rows(session=session,
-                                                                         tenant_id=tenant_id, dataset_ids=ids),
+            dataset_lookup=lambda ids: get_tenant_knowledge_dataset_rows(
+                session=session, tenant_id=tenant_id, dataset_ids=ids
+            ),
             workspace_tools_loader=lambda: cls._workspace_dify_tools(tenant_id=tenant_id, user_id=user_id),
         )
         truncated = truncated or soul_truncated
@@ -907,7 +904,9 @@ class AgentComposerService:
         return response.model_dump(mode="json")
 
     @classmethod
-    def get_agent_app_candidates(cls, *, session: Session, tenant_id: str, agent_id: str, user_id: str) -> dict[str, Any]:
+    def get_agent_app_candidates(
+        cls, *, session: Session, tenant_id: str, agent_id: str, user_id: str
+    ) -> dict[str, Any]:
         """Slash-menu data source for the Agent App (Console) composer (ENG-615)."""
         from services.agent.composer_candidates import soul_candidates
 
@@ -915,7 +914,8 @@ class AgentComposerService:
         soul_lists, truncated = soul_candidates(
             agent_soul=agent_soul,
             dataset_lookup=lambda ids: get_tenant_knowledge_dataset_rows(
-                session=session, tenant_id=tenant_id, dataset_ids=ids),
+                session=session, tenant_id=tenant_id, dataset_ids=ids
+            ),
             workspace_tools_loader=lambda: cls._workspace_dify_tools(tenant_id=tenant_id, user_id=user_id),
         )
         response = ComposerCandidatesResponse(
@@ -937,7 +937,9 @@ class AgentComposerService:
             return None
 
     @classmethod
-    def _load_binding_soul(cls, *, session: Session, tenant_id: str, binding: WorkflowAgentNodeBinding) -> AgentSoulConfig | None:
+    def _load_binding_soul(
+        cls, *, session: Session, tenant_id: str, binding: WorkflowAgentNodeBinding
+    ) -> AgentSoulConfig | None:
         agent = cls._get_agent_if_present(session=session, tenant_id=tenant_id, agent_id=binding.agent_id)
         version = cls._get_version_if_present(
             session=session,
@@ -974,10 +976,11 @@ class AgentComposerService:
 
     @classmethod
     def _binding_declared_outputs(
-            cls, *, session: Session, tenant_id: str, workflow_id: str, node_id: str
+        cls, *, session: Session, tenant_id: str, workflow_id: str, node_id: str
     ) -> list[DeclaredOutputConfig] | None:
-        binding = cls._get_workflow_binding(session=session, tenant_id=tenant_id,
-                                            workflow_id=workflow_id, node_id=node_id)
+        binding = cls._get_workflow_binding(
+            session=session, tenant_id=tenant_id, workflow_id=workflow_id, node_id=node_id
+        )
         if binding is None:
             return None
         node_job = cls._parse_node_job(binding)
@@ -1564,6 +1567,7 @@ class AgentComposerService:
                     icon_background=icon_background,
                 ),
                 account,
+                session=session,
             )
         except IntegrityError as exc:
             session.rollback()
@@ -1835,7 +1839,7 @@ class AgentComposerService:
 
     @classmethod
     def _get_workflow_binding(
-            cls, *, session: Session, tenant_id: str, workflow_id: str, node_id: str
+        cls, *, session: Session, tenant_id: str, workflow_id: str, node_id: str
     ) -> WorkflowAgentNodeBinding | None:
         # Composer always operates against the draft workflow row, so this lookup
         # is scoped to ``workflow_version="draft"``. Published bindings are
@@ -1881,7 +1885,9 @@ class AgentComposerService:
         return session.scalar(select(Agent).where(Agent.tenant_id == tenant_id, Agent.id == agent_id).limit(1))
 
     @classmethod
-    def _require_version(cls, *, session: Session, tenant_id: str, agent_id: str | None, version_id: str | None) -> AgentConfigSnapshot:
+    def _require_version(
+        cls, *, session: Session, tenant_id: str, agent_id: str | None, version_id: str | None
+    ) -> AgentConfigSnapshot:
         if not agent_id or not version_id:
             raise AgentVersionNotFoundError()
         version = session.scalar(
@@ -1899,7 +1905,7 @@ class AgentComposerService:
 
     @classmethod
     def _get_version_if_present(
-            cls, *, session: Session, tenant_id: str, agent_id: str | None, version_id: str | None
+        cls, *, session: Session, tenant_id: str, agent_id: str | None, version_id: str | None
     ) -> AgentConfigSnapshot | None:
         if not agent_id or not version_id:
             return None
@@ -2017,7 +2023,9 @@ class AgentComposerService:
             # this is the same list (so callers don't need to special-case).
             "effective_declared_outputs": cls._serialize_effective_outputs(cls._declared_outputs_from_binding(binding)),
             "save_options": save_options,
-            "impact_summary": cls.calculate_impact(session=session, tenant_id=binding.tenant_id, current_snapshot_id=version.id)
+            "impact_summary": cls.calculate_impact(
+                session=session, tenant_id=binding.tenant_id, current_snapshot_id=version.id
+            )
             if version
             else None,
             "app_id": binding.app_id,

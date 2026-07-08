@@ -36,7 +36,7 @@ def load_tenant(data: AuthData) -> None:
     if data.app is None:
         raise InternalServerError("pipeline_invariant_violated: app not loaded before load_tenant")
     with session_factory.create_session() as session:
-        tenant = TenantService.get_tenant_by_id(session, str(data.app.tenant_id))
+        tenant = TenantService.get_tenant_by_id(str(data.app.tenant_id), session=session)
     if tenant is None or tenant.status == TenantStatus.ARCHIVE:
         raise Forbidden("workspace unavailable")
     data.tenant = tenant
@@ -53,7 +53,7 @@ def load_tenant_from_request(data: AuthData) -> None:
     except ValueError:
         raise NotFound("workspace not found")
     with session_factory.create_session() as session:
-        tenant = TenantService.get_tenant_by_id(session, workspace_id)
+        tenant = TenantService.get_tenant_by_id(workspace_id, session=session)
     if tenant is None or tenant.status == TenantStatus.ARCHIVE:
         raise NotFound("workspace not found")
     data.tenant = tenant
@@ -80,7 +80,7 @@ def load_workspace_role(data: AuthData) -> None:
     if data.caller is not None and getattr(data.caller, "status", None) != AccountStatus.ACTIVE:
         return
     with session_factory.create_session() as session:
-        role = TenantService.get_account_role_in_tenant(session, str(data.account_id), str(data.tenant.id))
+        role = TenantService.get_account_role_in_tenant(str(data.account_id), str(data.tenant.id), session=session)
     if role is None:
         return
     data.tenant_role = role

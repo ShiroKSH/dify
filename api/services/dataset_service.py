@@ -240,11 +240,11 @@ class _EstimateArgs(BaseModel):
 
 class DatasetService:
     @staticmethod
-    def _can_manage_all_datasets(tenant_id: str, account_id: str) -> bool:
+    def _can_manage_all_datasets(tenant_id: str, account_id: str, *, session: Session) -> bool:
         if not dify_config.RBAC_ENABLED:
             return False
 
-        permissions = enterprise_rbac_service.RBACService.MyPermissions.get(tenant_id, account_id)
+        permissions = enterprise_rbac_service.RBACService.MyPermissions.get(tenant_id, account_id, session=session)
         workspace_permission_keys = getattr(getattr(permissions, "workspace", None), "permission_keys", []) or []
         return "dataset.create_and_management" in workspace_permission_keys
 
@@ -287,7 +287,9 @@ class DatasetService:
                     return [], 0
             else:
                 if dify_config.RBAC_ENABLED:
-                    can_manage_all_datasets = DatasetService._can_manage_all_datasets(str(tenant_id), str(user.id))
+                    can_manage_all_datasets = DatasetService._can_manage_all_datasets(
+                        str(tenant_id), str(user.id), session=session
+                    )
                     should_show_all_datasets = include_all and can_manage_all_datasets
                 else:
                     should_show_all_datasets = user.current_role == TenantAccountRole.OWNER and include_all
@@ -403,7 +405,6 @@ class DatasetService:
 
     @staticmethod
     def create_empty_dataset(
-        session: Session,
         tenant_id: str,
         name: str,
         description: str | None,
@@ -417,6 +418,8 @@ class DatasetService:
         embedding_model_name: str | None = None,
         retrieval_model: RetrievalModel | None = None,
         summary_index_setting: dict[str, Any] | None = None,
+        *,
+        session: Session,
     ):
         # check if dataset name already exists
         if session.scalar(select(Dataset).where(Dataset.name == name, Dataset.tenant_id == tenant_id).limit(1)):
@@ -470,7 +473,7 @@ class DatasetService:
 
         if provider == "external" and external_knowledge_api_id:
             external_knowledge_api = ExternalDatasetService.get_external_knowledge_api(
-                session, external_knowledge_api_id, tenant_id
+                external_knowledge_api_id, tenant_id, session=session
             )
             if not external_knowledge_api:
                 raise ValueError("External API template not found.")
@@ -629,7 +632,7 @@ class DatasetService:
             raise ValueError(ex.description)
 
     @staticmethod
-    def update_dataset(session: Session, dataset_id, data, user):
+    def update_dataset(dataset_id, data, user, *, session: Session):
         """
         Update dataset configuration and settings.
 
@@ -722,7 +725,7 @@ class DatasetService:
         if not external_knowledge_api_id:
             raise ValueError("External knowledge api id is required.")
         # Ensure the referenced external API template exists and belongs to the dataset tenant.
-        ExternalDatasetService.get_external_knowledge_api(session, external_knowledge_api_id, dataset.tenant_id)
+        ExternalDatasetService.get_external_knowledge_api(external_knowledge_api_id, dataset.tenant_id, session=session)
         # Update metadata fields
         dataset.updated_by = user.id if user else None
         dataset.updated_at = naive_utc_now()
@@ -847,7 +850,7 @@ class DatasetService:
             return
 
         try:
-            rag_pipeline_service = RagPipelineService()
+            rag_pipeline_service = RagPipelineService(session)
             published_workflow = rag_pipeline_service.get_published_workflow(pipeline)
             draft_workflow = rag_pipeline_service.get_draft_workflow(pipeline)
 
@@ -1173,7 +1176,11 @@ class DatasetService:
 
     @staticmethod
     def update_rag_pipeline_dataset_settings(
-        session: Session, dataset: Dataset, knowledge_configuration: KnowledgeConfiguration, has_published: bool = False
+        dataset: Dataset,
+        knowledge_configuration: KnowledgeConfiguration,
+        has_published: bool = False,
+        *,
+        session: Session,
     ):
         if not current_user or not current_user.current_tenant_id:
             raise ValueError("Current user or current tenant not found")
@@ -1714,6 +1721,7 @@ class DocumentService:
         documents: Sequence[Document],
         dataset: Dataset,
         tenant_id: str,
+        session: Session,
     ) -> None:
         """
         Enrich documents with summary_index_status based on dataset summary index settings.
@@ -1725,6 +1733,7 @@ class DocumentService:
             documents: List of Document instances to enrich
             dataset: Dataset instance containing summary_index_setting
             tenant_id: Tenant ID for summary status lookup
+            session: SQLAlchemy session used to read summary status records
         """
         # Check if dataset has summary index enabled
         has_summary_index = dataset.summary_index_setting and dataset.summary_index_setting.get("enable") is True
@@ -1742,6 +1751,7 @@ class DocumentService:
                 document_ids=document_ids_need_summary,
                 dataset_id=dataset.id,
                 tenant_id=tenant_id,
+                session=session,
             )
 
         # Add summary_index_status to each document
@@ -1820,9 +1830,7 @@ class DocumentService:
             invalid_source_message="Document does not have an uploaded file to download.",
             missing_file_message="Uploaded file not found.",
         )
-        upload_files_by_id = FileService.get_upload_files_by_ids(
-            _session_for_helpers(session), document.tenant_id, [upload_file_id]
-        )
+        upload_files_by_id = FileService.get_upload_files_by_ids(document.tenant_id, [upload_file_id], session=session)
         upload_file = upload_files_by_id.get(upload_file_id)
         if not upload_file:
             raise NotFound("Uploaded file not found.")
@@ -1862,9 +1870,7 @@ class DocumentService:
             upload_file_ids.append(upload_file_id)
             upload_file_ids_by_document_id[document_id] = upload_file_id
 
-        upload_files_by_id = FileService.get_upload_files_by_ids(
-            _session_for_helpers(session), tenant_id, upload_file_ids
-        )
+        upload_files_by_id = FileService.get_upload_files_by_ids(tenant_id, upload_file_ids, session=session)
         missing_upload_file_ids: set[str] = set(upload_file_ids) - set(upload_files_by_id.keys())
         if missing_upload_file_ids:
             raise NotFound("Only uploaded-file documents can be downloaded as ZIP.")
@@ -3213,7 +3219,7 @@ class DocumentService:
                         document = update_info["document"]
                         indexing_cache_key = f"document_{document.id}_indexing"
                         redis_client.setex(indexing_cache_key, 600, 1)
-                except Exception as e:
+                except Exception:
                     # Log the error but do not rollback the transaction
                     logger.exception("Error setting cache for document %s", update_info["document"].id)
             # Raise any propagation error after all updates
@@ -3628,7 +3634,12 @@ class SegmentService:
                             from services.summary_index_service import SummaryIndexService
 
                             try:
-                                SummaryIndexService.update_summary_for_segment(segment, dataset, args.summary)
+                                SummaryIndexService.update_summary_for_segment(
+                                    segment,
+                                    dataset,
+                                    args.summary,
+                                    session=session,
+                                )
                             except Exception:
                                 logger.exception("Failed to update summary for segment %s", segment.id)
                                 # Don't fail the entire update if summary update fails
@@ -3730,7 +3741,10 @@ class SegmentService:
 
                             try:
                                 SummaryIndexService.generate_and_vectorize_summary(
-                                    segment, dataset, dataset.summary_index_setting
+                                    segment,
+                                    dataset,
+                                    dataset.summary_index_setting,
+                                    session=session,
                                 )
                                 logger.info("Auto-regenerated summary for segment %s after content change", segment.id)
                             except Exception:
@@ -3745,7 +3759,12 @@ class SegmentService:
                             from services.summary_index_service import SummaryIndexService
 
                             try:
-                                SummaryIndexService.update_summary_for_segment(segment, dataset, args.summary)
+                                SummaryIndexService.update_summary_for_segment(
+                                    segment,
+                                    dataset,
+                                    args.summary,
+                                    session=session,
+                                )
                                 logger.info("Updated summary for segment %s with user-provided content", segment.id)
                             except Exception:
                                 logger.exception("Failed to update summary for segment %s", segment.id)
@@ -3762,7 +3781,10 @@ class SegmentService:
 
                                 try:
                                     SummaryIndexService.generate_and_vectorize_summary(
-                                        segment, dataset, dataset.summary_index_setting
+                                        segment,
+                                        dataset,
+                                        dataset.summary_index_setting,
+                                        session=session,
                                     )
                                     logger.info(
                                         "Regenerated summary for segment %s after content change (summary unchanged)",
@@ -4327,7 +4349,7 @@ class DatasetPermissionService:
             raise e
 
     @classmethod
-    def check_permission(cls, session: Session, user, dataset, requested_permission, requested_partial_member_list):
+    def check_permission(cls, user, dataset, requested_permission, requested_partial_member_list, *, session: Session):
         if not user.is_dataset_editor:
             raise NoPermissionError("User does not have permission to edit this dataset.")
 

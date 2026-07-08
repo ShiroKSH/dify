@@ -230,7 +230,7 @@ def test_agent_app_list_and_create_use_agent_route(
                 items=[_app_detail_obj(id="app-list", bound_agent_id="agent-list")],
             )
 
-        def create_app(self, tenant_id: str, params, current_user: object) -> object:
+        def create_app(self, tenant_id: str, params, current_user: object, *, session: object) -> object:
             captured["create"] = {"tenant_id": tenant_id, "params": params, "current_user": current_user}
             return _app_detail_obj(id="app-created", bound_agent_id="agent-created")
 
@@ -375,7 +375,8 @@ def test_agent_app_create_omits_optional_role_as_empty_string(
     captured: dict[str, object] = {}
 
     class FakeAppService:
-        def create_app(self, tenant_id: str, params: object, account: object) -> object:
+        def create_app(self, tenant_id: str, params: object, account: object, *, session: object) -> object:
+            del session
             captured["create"] = {"tenant_id": tenant_id, "params": params, "account": account}
             return _app_detail_obj(id="app-created", bound_agent_id="agent-created")
 
@@ -436,11 +437,11 @@ def test_agent_app_detail_update_delete_resolve_app_from_agent_id(
             captured["get_app"] = app_obj
             return app_obj
 
-        def update_app(self, app_obj: object, args: dict[str, object]) -> object:
+        def update_app(self, app_obj: object, args: dict[str, object], *, session: object) -> object:
             captured["update"] = {"app": app_obj, "args": args}
             return _app_detail_obj(id="app-1", name=args["name"], bound_agent_id=agent_id)
 
-        def delete_app(self, app_obj: object) -> None:
+        def delete_app(self, app_obj: object, *, session: object) -> None:
             captured["delete"] = app_obj
 
     monkeypatch.setattr(roster_controller, "AppService", FakeAppService)
@@ -472,7 +473,7 @@ def test_agent_app_detail_update_delete_resolve_app_from_agent_id(
     update_call = cast(dict[str, object], captured["update"])
     assert update_call["app"] is app_model
     assert cast(dict[str, object], update_call["args"])["role"] == "Reviewer"
-    deleted, status = unwrap(AgentAppApi.delete)(AgentAppApi(), "tenant-1", agent_id)
+    deleted, status = unwrap(AgentAppApi.delete)(AgentAppApi(), session, "tenant-1", agent_id)
     assert (deleted, status) == ("", 204)
     assert captured["delete"] is app_model
 
@@ -696,7 +697,7 @@ def test_agent_api_status_and_key_routes_resolve_backing_app(app: Flask, monkeyp
     monkeypatch.setattr(roster_controller, "_agent_api_key_count", lambda _session, app_id: 1)
 
     class FakeAppService:
-        def update_app_api_status(self, app_obj: object, enable_api: bool) -> object:
+        def update_app_api_status(self, app_obj: object, enable_api: bool, *, session: object) -> object:
             captured["enable"] = {"app": app_obj, "enable_api": enable_api}
             app_model.enable_api = enable_api
             return app_model
@@ -787,7 +788,7 @@ def test_agent_app_update_allows_empty_role(app: Flask, monkeypatch: pytest.Monk
         def get_app(self, app_obj: object) -> object:
             return app_obj
 
-        def update_app(self, app_obj: object, args: dict[str, object]) -> object:
+        def update_app(self, app_obj: object, args: dict[str, object], *, session: object) -> object:
             captured["update"] = {"app": app_obj, "args": args}
             return _app_detail_obj(id="app-1", name=args["name"], bound_agent_id=agent_id)
 
@@ -1699,13 +1700,24 @@ def test_list_agent_chat_messages_uses_current_user_conversation(app: Flask, mon
         captured.update(kwargs)
         return conversation
 
+    class SessionProxy:
+        def __call__(self):
+            return session
+
+        def scalar(self, stmt: object):
+            return session.scalar(stmt)
+
+        def scalars(self, stmt: object):
+            return session.scalars(stmt)
+
     monkeypatch.setattr(message_controller.ConversationService, "get_conversation", get_conversation)
-    monkeypatch.setattr(message_controller, "db", SimpleNamespace(session=session))
+    monkeypatch.setattr(message_controller, "db", SimpleNamespace(session=SessionProxy()))
     monkeypatch.setattr(message_controller, "attach_message_extra_contents", lambda messages: None)
     monkeypatch.setattr(message_controller, "MessageInfiniteScrollPaginationResponse", FakeMessagePaginationResponse)
     with app.test_request_context(f"/console/api/agent/agent-1/chat-messages?conversation_id={conversation_id}"):
         result = message_controller._list_chat_messages(app_model=app_model, current_user=current_user)
     assert result == {"data": [message_id], "limit": 20, "has_more": False}
+    assert captured.pop("session") is session
     assert captured == {"app_model": app_model, "conversation_id": conversation_id, "user": current_user}
 
 

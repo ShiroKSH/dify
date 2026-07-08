@@ -13,7 +13,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@langgenius/dify-ui/too
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext'
 import { mergeRegister } from '@lexical/utils'
 import { useClipboard } from 'foxact/use-clipboard'
-import { useAtom, useAtomValue } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import {
   $getRoot,
   $getSelection,
@@ -24,6 +24,7 @@ import {
   SELECTION_CHANGE_COMMAND,
 } from 'lexical'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Infotip } from '@/app/components/base/infotip'
 import PromptEditor from '@/app/components/base/prompt-editor'
@@ -31,7 +32,10 @@ import BlockIcon from '@/app/components/workflow/block-icon'
 import { BlockEnum } from '@/app/components/workflow/types'
 import { agentComposerKnowledgeRetrievalsAtom } from '@/features/agent-v2/agent-composer/store-modules/knowledge'
 import { agentComposerPromptAtom } from '@/features/agent-v2/agent-composer/store-modules/prompt'
-import { agentComposerToolsAtom } from '@/features/agent-v2/agent-composer/store-modules/tools'
+import {
+  addProviderToolsAtom,
+  agentComposerToolsAtom,
+} from '@/features/agent-v2/agent-composer/store-modules/tools'
 import { ENABLE_AGENT_CLI_TOOLS } from '@/features/agent-v2/agent-detail/configure/feature-flags'
 import { useAgentOrchestrateAddActions } from '../add-actions-context'
 import { AgentConfigureTipContent } from '../common/tip-content'
@@ -165,7 +169,7 @@ const isSelectionAfterSlash = (rootElement: HTMLElement | null, fallbackValue: s
   return previousChild ? getLastTextContent(previousChild).endsWith('/') : false
 }
 
-/* v8 ignore start -- Lexical selection offsets are browser-editor integration glue; user-visible slash insertion behavior is covered by AgentPromptEditor tests. @preserve */
+/* v8 ignore start -- Lexical selection offsets and DOM range geometry are browser-editor integration glue; user-visible slash insertion behavior is covered by AgentPromptEditor tests. @preserve */
 const getNodeOffset = (
   node: LexicalNode,
   anchorNode: LexicalNode,
@@ -279,6 +283,60 @@ type SelectionRestoreRequest = {
   id: number
   offset: number
 }
+
+type SlashMenuPosition = {
+  left: number
+  top: number
+}
+
+const slashMenuViewportPadding = 8
+const slashMenuMainWidth = 200
+const slashMenuSubmenuWidth = 360
+
+const getSlashMenuPosition = (editorElement: HTMLElement): SlashMenuPosition | null => {
+  const selection = window.getSelection()
+  if (!selection || !selection.isCollapsed || selection.rangeCount === 0)
+    return null
+
+  const anchorNode = selection.anchorNode
+  if (!anchorNode || !editorElement.contains(anchorNode))
+    return null
+
+  const range = selection.getRangeAt(0).cloneRange()
+  let rect: DOMRect | null = null
+  const rects = range.getClientRects()
+  if (rects.length)
+    rect = rects[rects.length - 1]!
+  else
+    rect = range.getBoundingClientRect()
+
+  if (!rect || (rect.top === 0 && rect.left === 0 && rect.width === 0 && rect.height === 0)) {
+    const node = anchorNode.nodeType === Node.ELEMENT_NODE
+      ? anchorNode as Element
+      : anchorNode.parentElement
+
+    rect = node?.getBoundingClientRect() ?? editorElement.getBoundingClientRect()
+  }
+
+  const editorRect = editorElement.getBoundingClientRect()
+  if (!rect || rect.bottom < editorRect.top || rect.top > editorRect.bottom)
+    return null
+
+  return {
+    left: rect.right,
+    top: rect.bottom + 4,
+  }
+}
+
+const getSlashMenuLeft = (position: SlashMenuPosition, width: number) => {
+  if (typeof window === 'undefined')
+    return position.left
+
+  return Math.max(
+    slashMenuViewportPadding,
+    Math.min(position.left, window.innerWidth - width - slashMenuViewportPadding),
+  )
+}
 /* v8 ignore stop */
 
 function AgentPromptSelectionBridge({
@@ -335,7 +393,8 @@ export function AgentPromptEditor() {
   const [value, setValue] = useAtom(agentComposerPromptAtom)
   const { skills } = useAgentConfigSkills()
   const { files } = useAgentConfigFiles()
-  const [tools, setTools] = useAtom(agentComposerToolsAtom)
+  const tools = useAtomValue(agentComposerToolsAtom)
+  const addProviderTools = useSetAtom(addProviderToolsAtom)
   const { getConfiguredToolIcon } = useAgentPromptToolIconResolver()
   const retrievals = useAtomValue(agentComposerKnowledgeRetrievalsAtom)
   const addActions = useAgentOrchestrateAddActions()
@@ -355,6 +414,7 @@ export function AgentPromptEditor() {
   })
   const [slashMenuView, setSlashMenuView] = useState<SlashMenuView>('main')
   const [isSlashMenuOpen, setIsSlashMenuOpen] = useState(false)
+  const [slashMenuPosition, setSlashMenuPosition] = useState<SlashMenuPosition | null>(null)
   const [selectionRestoreRequest, setSelectionRestoreRequest] = useState<SelectionRestoreRequest | null>(null)
   const rootRef = useRef<HTMLDivElement>(null)
   const editorRef = useRef<HTMLDivElement>(null)
@@ -395,25 +455,41 @@ export function AgentPromptEditor() {
 
   const closeSlashMenu = () => {
     setIsSlashMenuOpen(false)
+    setSlashMenuPosition(null)
     setSlashMenuView('main')
   }
 
-  const openSlashMenu = () => {
+  const updateSlashMenuPosition = useCallback(() => {
+    const editorElement = editorRef.current
+    if (!editorElement)
+      return
+
+    const position = getSlashMenuPosition(editorElement)
+    if (!position)
+      return
+
+    setSlashMenuPosition(position)
+  }, [])
+
+  const openSlashMenu = useCallback(() => {
     setSlashMenuView('main')
+    updateSlashMenuPosition()
     setIsSlashMenuOpen(true)
-  }
+  }, [updateSlashMenuPosition])
 
   const syncSlashMenuWithSelection = useCallback(() => {
     if (!isHydrated || readOnly)
       return
 
-    if (isSelectionAfterSlash(editorRef.current, value))
+    if (isSelectionAfterSlash(editorRef.current, value)) {
+      updateSlashMenuPosition()
       openSlashMenu()
+    }
     else {
       slashInsertRangeRef.current = null
       closeSlashMenu()
     }
-  }, [isHydrated, readOnly, value])
+  }, [isHydrated, openSlashMenu, readOnly, updateSlashMenuPosition, value])
 
   const handleSlashRangeChange = useCallback((range: TextRange | null) => {
     if (range)
@@ -486,7 +562,6 @@ export function AgentPromptEditor() {
         cursorOffset: nextValue.length,
       }
     }
-
     setValue(insertionResult.value)
     slashInsertRangeRef.current = null
     selectionRestoreRequestIdRef.current += 1
@@ -549,6 +624,13 @@ export function AgentPromptEditor() {
       if (!(target instanceof Node))
         return
 
+      if (
+        target instanceof Element
+        && target.closest('[data-agent-prompt-slash-menu]')
+      ) {
+        return
+      }
+
       if (!rootRef.current?.contains(target))
         closeSlashMenu()
     }
@@ -581,6 +663,37 @@ export function AgentPromptEditor() {
       icon: 'i-ri-book-open-line',
     },
   ]
+  const slashMenuWidth = slashMenuView === 'main' ? slashMenuMainWidth : slashMenuSubmenuWidth
+  const slashMenu = isHydrated && !readOnly && isSlashMenuOpen
+    ? createPortal(
+        <div
+          data-agent-prompt-slash-menu
+          className="fixed z-60"
+          style={{
+            left: slashMenuPosition ? `${getSlashMenuLeft(slashMenuPosition, slashMenuWidth)}px` : '12px',
+            top: slashMenuPosition ? `${slashMenuPosition.top}px` : '36px',
+          }}
+        >
+          <AgentPromptSlashMenu
+            view={slashMenuView}
+            categories={slashMenuCategories}
+            skills={skills}
+            files={files}
+            tools={tools}
+            onAddProviderTools={addProviderTools}
+            onAddCliTool={ENABLE_AGENT_CLI_TOOLS ? addActions.cli : undefined}
+            onAddFile={addActions.files}
+            onAddKnowledge={addActions.knowledge}
+            onAddSkill={addActions.skills}
+            retrievals={retrievals}
+            onBack={() => setSlashMenuView('main')}
+            onOpenCategory={setSlashMenuView}
+            onSelect={handleSlashSelect}
+          />
+        </div>,
+        document.body,
+      )
+    : null
 
   return (
     <section className="flex flex-col gap-1 px-0 py-0" aria-labelledby="agent-configure-prompt-label">
@@ -677,26 +790,7 @@ export function AgentPromptEditor() {
           )}
         </div>
 
-        {isHydrated && !readOnly && isSlashMenuOpen && (
-          <div data-agent-prompt-slash-menu className="absolute top-9 left-3 z-50">
-            <AgentPromptSlashMenu
-              view={slashMenuView}
-              categories={slashMenuCategories}
-              skills={skills}
-              files={files}
-              tools={tools}
-              onToolsChange={setTools}
-              onAddCliTool={ENABLE_AGENT_CLI_TOOLS ? addActions.cli : undefined}
-              onAddFile={addActions.files}
-              onAddKnowledge={addActions.knowledge}
-              onAddSkill={addActions.skills}
-              retrievals={retrievals}
-              onBack={() => setSlashMenuView('main')}
-              onOpenCategory={setSlashMenuView}
-              onSelect={handleSlashSelect}
-            />
-          </div>
-        )}
+        {slashMenu}
       </div>
     </section>
   )

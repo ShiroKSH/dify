@@ -307,6 +307,8 @@ class TestSegmentServiceQueries:
         session = MagicMock()
         child_chunk = _make_child_chunk()
         segment_ref = _make_segment_ref()
+        session = MagicMock()
+        session.scalar.return_value = child_chunk
 
         session.scalar.return_value = child_chunk
         result = SegmentService.get_child_chunk_by_segment_ref(session, "child-a", segment_ref)
@@ -382,6 +384,8 @@ class TestSegmentServiceQueries:
         )
         segment.id = "segment-1"
         segment_ref = _make_segment_ref()
+        session = MagicMock()
+        session.scalar.return_value = segment
 
         session.scalar.return_value = segment
         result = SegmentService.get_segment_by_ref(session, segment_ref)
@@ -687,7 +691,7 @@ class TestSegmentServiceMutations:
             processing_rule,
             True,
         )
-        update_summary.assert_called_once_with(segment, dataset, "new summary")
+        update_summary.assert_called_once_with(segment, dataset, "new summary", session=session)
         vector_service.update_multimodel_vector.assert_called_once_with(session, segment, [], dataset)
 
     def test_update_segment_auto_regenerates_summary_after_content_change(self, account_context):
@@ -726,7 +730,7 @@ class TestSegmentServiceMutations:
         assert segment.tokens == 9
         assert document.word_count == 18
         vector_service.update_segment_vector.assert_called_once_with(session, ["kw-1"], segment, dataset)
-        generate_summary.assert_called_once_with(segment, dataset, {"enable": True})
+        generate_summary.assert_called_once_with(segment, dataset, {"enable": True}, session=session)
         vector_service.update_multimodel_vector.assert_called_once_with(session, segment, [], dataset)
 
     def test_update_segment_regenerates_summary_when_manual_summary_is_unchanged(self, account_context):
@@ -761,7 +765,7 @@ class TestSegmentServiceMutations:
             result = SegmentService.update_segment(args, segment, document, dataset, session)
 
         assert result is refreshed_segment
-        generate_summary.assert_called_once_with(segment, dataset, {"enable": True})
+        generate_summary.assert_called_once_with(segment, dataset, {"enable": True}, session=session)
         update_summary.assert_not_called()
         vector_service.update_multimodel_vector.assert_called_once_with(session, segment, [], dataset)
 
@@ -1063,7 +1067,7 @@ class TestSegmentServiceAdditionalRegenerationBranches:
             processing_rule,
             True,
         )
-        update_summary.assert_called_once_with(segment, dataset, "new summary")
+        update_summary.assert_called_once_with(segment, dataset, "new summary", session=session)
         vector_service.update_multimodel_vector.assert_called_once_with(session, segment, [], dataset)
 
     def test_update_segment_same_content_parent_child_marks_segment_error_for_non_high_quality_dataset(

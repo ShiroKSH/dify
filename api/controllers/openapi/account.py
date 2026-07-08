@@ -48,7 +48,7 @@ class AccountApi(Resource):
 
         account_id_str = str(auth_data.account_id) if auth_data.account_id else None
         account = AccountService.get_account_by_id(session, account_id_str) if account_id_str else None
-        memberships = TenantService.get_account_memberships(session, account_id_str) if account_id_str else []
+        memberships = TenantService.get_account_memberships(account_id_str, session=session) if account_id_str else []
         default_ws_id = _pick_default_workspace(memberships)
 
         return AccountResponse(
@@ -66,7 +66,7 @@ class AccountSessionsSelfApi(Resource):
     @returns(200, RevokeResponse, description="Session revoked")
     @with_session
     def delete(self, session: Session, *, auth_data: AuthData):
-        revoke_oauth_token(session, redis_client, str(auth_data.token_id))
+        revoke_oauth_token(redis_client, str(auth_data.token_id), session=session)
         return RevokeResponse(status="revoked")
 
 
@@ -85,7 +85,7 @@ class AccountSessionsApi(Resource):
         page = query.page
         limit = query.limit
 
-        all_rows = list_active_sessions(session, ctx, now)
+        all_rows = list_active_sessions(ctx, now, session=session)
 
         total = len(all_rows)
         sliced = all_rows[(page - 1) * limit : page * limit]
@@ -122,10 +122,10 @@ class AccountSessionByIdApi(Resource):
 
         # 404 (not 403) on cross-subject so the endpoint doesn't leak
         # token IDs that belong to other subjects.
-        if not token_belongs_to_subject(session, session_id, ctx):
+        if not token_belongs_to_subject(session_id, ctx, session=session):
             raise NotFound("session not found")
 
-        revoke_oauth_token(session, redis_client, session_id)
+        revoke_oauth_token(redis_client, session_id, session=session)
         return RevokeResponse(status="revoked")
 
 

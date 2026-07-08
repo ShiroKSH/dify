@@ -2,7 +2,7 @@ import enum
 import uuid
 
 from sqlalchemy import select
-from sqlalchemy.orm import sessionmaker, Session
+from sqlalchemy.orm import Session, sessionmaker
 from werkzeug.exceptions import BadRequest
 
 from extensions.ext_database import db

@@ -198,11 +198,12 @@ class CompletionConversationDetailApi(Resource):
     @rbac_permission_required(RBACResourceScope.APP, RBACPermission.APP_EDIT)
     @with_current_user
     @get_app_model(mode=AppMode.COMPLETION)
-    def delete(self, current_user: Account, app_model: App, conversation_id: UUID):
+    @with_session
+    def delete(self, session: Session, current_user: Account, app_model: App, conversation_id: UUID):
         conversation_id_str = str(conversation_id)
 
         try:
-            ConversationService.delete(app_model, conversation_id_str, current_user)
+            ConversationService.delete(app_model, conversation_id_str, current_user, session=session)
         except ConversationNotExistsError:
             raise NotFound("Conversation Not Exists.")
 
@@ -354,11 +355,12 @@ class ChatConversationDetailApi(Resource):
     @rbac_permission_required(RBACResourceScope.APP, RBACPermission.APP_EDIT)
     @with_current_user
     @get_app_model(mode=[AppMode.CHAT, AppMode.AGENT_CHAT, AppMode.ADVANCED_CHAT, AppMode.AGENT])
-    def delete(self, current_user: Account, app_model: App, conversation_id: UUID):
+    @with_session
+    def delete(self, session: Session, current_user: Account, app_model: App, conversation_id: UUID):
         conversation_id_str = str(conversation_id)
 
         try:
-            ConversationService.delete(app_model, conversation_id_str, current_user)
+            ConversationService.delete(app_model, conversation_id_str, current_user, session=session)
         except ConversationNotExistsError:
             raise NotFound("Conversation Not Exists.")
 

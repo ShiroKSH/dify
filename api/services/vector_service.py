@@ -31,6 +31,7 @@ class VectorService:
         dataset: Dataset,
         doc_form: str,
     ):
+        """Create vector records for document segments using the caller's active DB session."""
         documents: list[Document] = []
         multimodal_documents: list[AttachmentDocument] = []
 
@@ -148,6 +149,7 @@ class VectorService:
         processing_rule: DatasetProcessRule,
         regenerate: bool = False,
     ):
+        """Generate child chunks and persist them with the caller's active DB session."""
         index_processor = IndexProcessorFactory(dataset.doc_form).init_index_processor()
         assert segment.index_node_id
         if regenerate:

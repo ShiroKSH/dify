@@ -93,5 +93,6 @@ def test_completion_conversation_delete_maps_not_found(monkeypatch: pytest.Monke
         "delete",
         lambda *_args, **_kwargs: (_ for _ in ()).throw(ConversationNotExistsError()),
     )
+    session = MagicMock()
     with pytest.raises(NotFound):
-        method(api, _make_account(), app_model=SimpleNamespace(id="app-1"), conversation_id="c1")
+        method(api, session, _make_account(), app_model=SimpleNamespace(id="app-1"), conversation_id="c1")
