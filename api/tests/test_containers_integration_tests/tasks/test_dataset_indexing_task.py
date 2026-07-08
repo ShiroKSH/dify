@@ -204,6 +204,15 @@ class TestDatasetIndexingTaskIntegration:
             assert expected_error_substring in updated.error
             assert updated.stopped_at is not None
 
+    def _assert_documents_waiting(self, db_session_with_containers: Session, document_ids: Sequence[str]) -> None:
+        """Assert target documents remain unchanged when indexing transaction rolls back."""
+        db_session_with_containers.expire_all()
+        for document_id in document_ids:
+            updated = self._query_document(db_session_with_containers, document_id)
+            assert updated is not None
+            assert updated.indexing_status == IndexingStatus.WAITING
+            assert updated.processing_started_at is None
+
     def _assert_all_opened_sessions_closed(self, session_close_tracker: dict) -> None:
         """Assert that every opened session is eventually closed."""
         opened = session_close_tracker["opened_sessions"]
@@ -212,6 +221,10 @@ class TestDatasetIndexingTaskIntegration:
         closed_ids = {id(session) for session in closed}
         assert len(opened) >= 2
         assert opened_ids <= closed_ids
+
+    def _runner_documents_arg(self, patched_external_dependencies) -> Sequence[Document]:
+        """Return the document batch passed after the explicit session argument."""
+        return patched_external_dependencies["indexing_runner_instance"].run.call_args.args[1]
 
     def test_legacy_document_indexing_task_still_works(
         self, db_session_with_containers: Session, patched_external_dependencies
@@ -241,7 +254,7 @@ class TestDatasetIndexingTaskIntegration:
 
         # Assert
         patched_external_dependencies["indexing_runner_instance"].run.assert_called_once()
-        run_args = patched_external_dependencies["indexing_runner_instance"].run.call_args[0][0]
+        run_args = self._runner_documents_arg(patched_external_dependencies)
         assert len(run_args) == len(document_ids)
         self._assert_documents_parsing(db_session_with_containers, document_ids)
 
@@ -298,7 +311,8 @@ class TestDatasetIndexingTaskIntegration:
         _document_indexing(dataset.id, [])
 
         # Assert
-        patched_external_dependencies["indexing_runner_instance"].run.assert_called_once_with([])
+        patched_external_dependencies["indexing_runner_instance"].run.assert_called_once()
+        assert self._runner_documents_arg(patched_external_dependencies) == []
 
     def test_tenant_queue_dispatches_next_task_after_completion(
         self, db_session_with_containers: Session, patched_external_dependencies
@@ -404,7 +418,7 @@ class TestDatasetIndexingTaskIntegration:
 
         # Assert
         patched_external_dependencies["indexing_runner_instance"].run.assert_called_once()
-        self._assert_documents_parsing(db_session_with_containers, document_ids)
+        self._assert_documents_waiting(db_session_with_containers, document_ids)
 
     def test_document_paused_error_handling(self, db_session_with_containers: Session, patched_external_dependencies):
         """Handle DocumentIsPausedError and keep persisted state consistent."""
@@ -418,7 +432,7 @@ class TestDatasetIndexingTaskIntegration:
 
         # Assert
         patched_external_dependencies["indexing_runner_instance"].run.assert_called_once()
-        self._assert_documents_parsing(db_session_with_containers, document_ids)
+        self._assert_documents_waiting(db_session_with_containers, document_ids)
 
     def test_dataset_not_found_error_handling(self, patched_external_dependencies):
         """Exit gracefully when dataset does not exist."""
@@ -512,7 +526,7 @@ class TestDatasetIndexingTaskIntegration:
         _document_indexing(dataset.id, mixed_ids)
 
         # Assert
-        run_args = patched_external_dependencies["indexing_runner_instance"].run.call_args[0][0]
+        run_args = self._runner_documents_arg(patched_external_dependencies)
         assert len(run_args) == 2
         self._assert_documents_parsing(db_session_with_containers, existing_ids)
 
@@ -602,7 +616,7 @@ class TestDatasetIndexingTaskIntegration:
         _document_indexing(dataset.id, large_document_ids)
 
         # Assert
-        run_args = patched_external_dependencies["indexing_runner_instance"].run.call_args[0][0]
+        run_args = self._runner_documents_arg(patched_external_dependencies)
         assert len(run_args) == 100
         self._assert_documents_parsing(db_session_with_containers, large_document_ids)
 
@@ -662,7 +676,7 @@ class TestDatasetIndexingTaskIntegration:
         _document_indexing(dataset.id, [document_id])
 
         # Assert
-        run_args = patched_external_dependencies["indexing_runner_instance"].run.call_args[0][0]
+        run_args = self._runner_documents_arg(patched_external_dependencies)
         assert len(run_args) == 1
         self._assert_documents_parsing(db_session_with_containers, [document_id])
 
@@ -746,6 +760,6 @@ class TestDatasetIndexingTaskIntegration:
             _document_indexing(dataset.id, document_ids)
 
         # Assert
-        run_args = patched_external_dependencies["indexing_runner_instance"].run.call_args[0][0]
+        run_args = self._runner_documents_arg(patched_external_dependencies)
         assert len(run_args) == batch_limit
         self._assert_documents_parsing(db_session_with_containers, document_ids)

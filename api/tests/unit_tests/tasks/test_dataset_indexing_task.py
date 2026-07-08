@@ -104,18 +104,15 @@ def mock_db_session():
             """Return the value bound to the 'id' column in the WHERE clause, if present."""
             try:
                 where = stmt.whereclause
-                if where is None:
-                    return None
-                # Both single-clause and AND-clause-list cases
-                clauses = list(getattr(where, "clauses", [where]))
-                for clause in clauses:
-                    left = getattr(clause, "left", None)
-                    right = getattr(clause, "right", None)
-                    if left is not None and right is not None:
-                        if getattr(left, "key", None) == "id":
-                            return getattr(right, "value", None)
+                clauses = [] if where is None else list(getattr(where, "clauses", [where]))
             except Exception:
-                pass
+                return None
+
+            for clause in clauses:
+                left = getattr(clause, "left", None)
+                right = getattr(clause, "right", None)
+                if left is not None and right is not None and getattr(left, "key", None) == "id":
+                    return getattr(right, "value", None)
             return None
 
         def _scalar_side_effect(stmt):
@@ -127,7 +124,6 @@ def mock_db_session():
                     docs = session._shared_data.get("documents", [])
                     if not docs:
                         return None
-                    # When the WHERE clause filters by id, return the matching document
                     queried_id = _extract_id_from_where(stmt)
                     if queried_id:
                         doc_map = {d.id: d for d in docs}
@@ -411,7 +407,7 @@ class TestBatchProcessing:
 
             # IndexingRunner should be called with all documents
             mock_indexing_runner.run.assert_called_once()
-            call_args = mock_indexing_runner.run.call_args[0][0]
+            call_args = mock_indexing_runner.run.call_args[0][1]
             assert len(call_args) == len(document_ids)
 
     def test_batch_processing_with_limit_check(self, dataset_id, mock_db_session, mock_dataset, mock_feature_service):
@@ -514,7 +510,7 @@ class TestBatchProcessing:
             _document_indexing(dataset_id, document_ids)
 
             # Assert - IndexingRunner should still be called with empty list
-            mock_indexing_runner.run.assert_called_once_with([])
+            mock_indexing_runner.run.assert_called_once_with(mock_db_session, [])
 
 
 # ============================================================================
@@ -918,7 +914,7 @@ class TestAdvancedScenarios:
 
             # Assert - Only 2 documents should be processed (missing one skipped)
             mock_indexing_runner.run.assert_called_once()
-            call_args = mock_indexing_runner.run.call_args[0][0]
+            call_args = mock_indexing_runner.run.call_args[0][1]
             assert len(call_args) == 2  # Only found documents
 
     def test_tenant_queue_with_multiple_concurrent_tasks(
@@ -1153,7 +1149,7 @@ class TestAdvancedScenarios:
 
         # IndexingRunner should be called with all documents
         mock_indexing_runner.run.assert_called_once()
-        call_args = mock_indexing_runner.run.call_args[0][0]
+        call_args = mock_indexing_runner.run.call_args[0][1]
         assert len(call_args) == 100
 
 
@@ -1371,7 +1367,7 @@ class TestPerformanceScenarios:
                 assert doc.indexing_status == IndexingStatus.PARSING
 
             mock_indexing_runner.run.assert_called_once()
-            call_args = mock_indexing_runner.run.call_args[0][0]
+            call_args = mock_indexing_runner.run.call_args[0][1]
             assert len(call_args) == batch_limit
 
     def test_tenant_queue_handles_burst_traffic(self, tenant_id, dataset_id, mock_redis, mock_db_session, mock_dataset):

@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from redis.exceptions import LockNotOwnedError
 from sqlalchemy import ColumnElement, delete, exists, func, select, update
-from sqlalchemy.orm import Session, scoped_session
+from sqlalchemy.orm import Session
 from werkzeug.exceptions import Forbidden, NotFound
 
 from configs import dify_config
@@ -26,7 +26,6 @@ from core.rag.retrieval.retrieval_methods import RetrievalMethod
 from enums.cloud_plan import CloudPlan
 from events.dataset_event import dataset_was_deleted
 from events.document_event import document_was_deleted
-from extensions.ext_database import db
 from extensions.ext_redis import redis_client
 from graphon.file import helpers as file_helpers
 from graphon.model_runtime.entities.model_entities import ModelFeature, ModelType
@@ -110,10 +109,7 @@ from tasks.sync_website_document_indexing_task import sync_website_document_inde
 logger = logging.getLogger(__name__)
 
 
-def _session_for_helpers(session: scoped_session | Session) -> Session:
-    """Return a concrete SQLAlchemy session for helpers that do not accept scoped_session."""
-    if isinstance(session, scoped_session):
-        return session()
+def _session_for_helpers(session: Session) -> Session:
     return session
 
 
@@ -361,7 +357,7 @@ class DatasetService:
         return datasets.items, datasets.total
 
     @staticmethod
-    def get_process_rules(dataset_id, session: scoped_session | Session) -> ProcessRulesDict:
+    def get_process_rules(dataset_id, session: Session) -> ProcessRulesDict:
         # get the latest process rule
         dataset_process_rule = session.execute(
             select(DatasetProcessRule)
@@ -502,7 +498,7 @@ class DatasetService:
     def create_empty_rag_pipeline_dataset(
         tenant_id: str,
         rag_pipeline_dataset_create_entity: RagPipelineDatasetCreateEntity,
-        session: scoped_session | Session,
+        session: Session,
     ):
         if rag_pipeline_dataset_create_entity.name:
             # check if dataset name already exists
@@ -673,7 +669,7 @@ class DatasetService:
             return DatasetService._update_internal_dataset(dataset, data, user, session)
 
     @staticmethod
-    def _has_dataset_same_name(tenant_id: str, dataset_id: str, name: str, session: scoped_session | Session):
+    def _has_dataset_same_name(tenant_id: str, dataset_id: str, name: str, session: Session):
         dataset = session.scalar(
             select(Dataset)
             .where(
@@ -744,7 +740,7 @@ class DatasetService:
 
     @staticmethod
     def _update_external_knowledge_binding(
-        dataset_id, external_knowledge_id, external_knowledge_api_id, session: scoped_session | Session
+        dataset_id, external_knowledge_id, external_knowledge_api_id, session: Session
     ):
         """
         Update external knowledge binding configuration.
@@ -771,7 +767,7 @@ class DatasetService:
             session.add(external_knowledge_binding)
 
     @staticmethod
-    def _update_internal_dataset(dataset, data, user, session: scoped_session | Session):
+    def _update_internal_dataset(dataset, data, user, session: Session):
         """
         Update internal dataset configuration.
 
@@ -838,7 +834,7 @@ class DatasetService:
 
     @staticmethod
     def _update_pipeline_knowledge_base_node_data(
-        dataset: Dataset, updata_user_id: str, session: scoped_session | Session
+        dataset: Dataset, updata_user_id: str, session: Session
     ):
         """
         Update pipeline knowledge base node data.
@@ -922,7 +918,7 @@ class DatasetService:
             raise
 
     @staticmethod
-    def _handle_indexing_technique_change(dataset, data, filtered_data, session: scoped_session | Session):
+    def _handle_indexing_technique_change(dataset, data, filtered_data, session: Session):
         """
         Handle changes in indexing technique and configure embedding models accordingly.
 
@@ -956,7 +952,7 @@ class DatasetService:
         return None
 
     @staticmethod
-    def _configure_embedding_model_for_high_quality(data, filtered_data, session: scoped_session | Session):
+    def _configure_embedding_model_for_high_quality(data, filtered_data, session: Session):
         """
         Configure embedding model settings for high quality indexing.
 
@@ -994,7 +990,7 @@ class DatasetService:
 
     @staticmethod
     def _handle_embedding_model_update_when_technique_unchanged(
-        dataset, data, filtered_data, session: scoped_session | Session
+        dataset, data, filtered_data, session: Session
     ):
         """
         Handle embedding model updates when indexing technique remains the same.
@@ -1044,7 +1040,7 @@ class DatasetService:
             del filtered_data["embedding_model"]
 
     @staticmethod
-    def _update_embedding_model_settings(dataset, data, filtered_data, session: scoped_session | Session):
+    def _update_embedding_model_settings(dataset, data, filtered_data, session: Session):
         """
         Update embedding model settings with new values.
 
@@ -1079,7 +1075,7 @@ class DatasetService:
         return None
 
     @staticmethod
-    def _apply_new_embedding_settings(dataset, data, filtered_data, session: scoped_session | Session):
+    def _apply_new_embedding_settings(dataset, data, filtered_data, session: Session):
         """
         Apply new embedding model settings to the dataset.
 
@@ -1379,7 +1375,7 @@ class DatasetService:
 
     @staticmethod
     def check_dataset_operator_permission(
-        user: Account | None = None, dataset: Dataset | None = None, *, session: scoped_session | Session
+        user: Account | None = None, dataset: Dataset | None = None, *, session: Session
     ):
         if not dataset:
             raise ValueError("Dataset not found")
@@ -1430,7 +1426,7 @@ class DatasetService:
         session.flush()
 
     @staticmethod
-    def get_dataset_auto_disable_logs(dataset_id: str, session: scoped_session | Session) -> AutoDisableLogsDict:
+    def get_dataset_auto_disable_logs(dataset_id: str, session: Session) -> AutoDisableLogsDict:
         assert isinstance(current_user, Account)
         assert current_user.current_tenant_id is not None
         features = FeatureService.get_features(current_user.current_tenant_id, exclude_vector_space=True)
@@ -1630,7 +1626,7 @@ class DocumentService:
 
     @staticmethod
     def get_document(
-        dataset_id: str, document_id: str | None = None, *, session: scoped_session | Session
+        dataset_id: str, document_id: str | None = None, *, session: Session
     ) -> Document | None:
         """Fetch a document by id within a dataset using the caller-provided session."""
         if document_id:
@@ -1643,7 +1639,7 @@ class DocumentService:
 
     @staticmethod
     def get_documents_by_ids(
-        dataset_id: str, document_ids: Sequence[str], session: scoped_session | Session
+        dataset_id: str, document_ids: Sequence[str], session: Session
     ) -> Sequence[Document]:
         """Fetch documents for a dataset in a single batch query."""
         if not document_ids:
@@ -1662,7 +1658,7 @@ class DocumentService:
     def update_documents_need_summary(
         dataset_id: str,
         document_ids: Sequence[str],
-        session: scoped_session | Session,
+        session: Session,
         need_summary: bool = True,
     ) -> int:
         """
@@ -1706,7 +1702,7 @@ class DocumentService:
         return updated_count
 
     @staticmethod
-    def get_document_download_url(document: Document, session: scoped_session | Session) -> str:
+    def get_document_download_url(document: Document, session: Session) -> str:
         """
         Return a signed download URL for an upload-file document.
         """
@@ -1815,7 +1811,7 @@ class DocumentService:
         return str(upload_file_id)
 
     @staticmethod
-    def _get_upload_file_for_upload_file_document(document: Document, session: scoped_session | Session) -> UploadFile:
+    def _get_upload_file_for_upload_file_document(document: Document, session: Session) -> UploadFile:
         """
         Load the `UploadFile` row for an upload-file document.
         """
@@ -1838,7 +1834,7 @@ class DocumentService:
         dataset_id: str,
         document_ids: Sequence[str],
         tenant_id: str,
-        session: scoped_session | Session,
+        session: Session,
     ) -> dict[str, UploadFile]:
         """
         Batch load upload files keyed by document id for ZIP downloads.
@@ -1879,13 +1875,13 @@ class DocumentService:
         }
 
     @staticmethod
-    def get_document_by_id(document_id: str, session: scoped_session | Session) -> Document | None:
+    def get_document_by_id(document_id: str, session: Session) -> Document | None:
         document = session.get(Document, document_id)
 
         return document
 
     @staticmethod
-    def get_document_by_ids(document_ids: list[str], session: scoped_session | Session) -> Sequence[Document]:
+    def get_document_by_ids(document_ids: list[str], session: Session) -> Sequence[Document]:
         documents = session.scalars(
             select(Document).where(
                 Document.id.in_(document_ids),
@@ -1897,7 +1893,7 @@ class DocumentService:
         return documents
 
     @staticmethod
-    def get_document_by_dataset_id(dataset_id: str, session: scoped_session | Session) -> Sequence[Document]:
+    def get_document_by_dataset_id(dataset_id: str, session: Session) -> Sequence[Document]:
         documents = session.scalars(
             select(Document).where(
                 Document.dataset_id == dataset_id,
@@ -1908,7 +1904,7 @@ class DocumentService:
         return documents
 
     @staticmethod
-    def get_working_documents_by_dataset_id(dataset_id: str, session: scoped_session | Session) -> Sequence[Document]:
+    def get_working_documents_by_dataset_id(dataset_id: str, session: Session) -> Sequence[Document]:
         documents = session.scalars(
             select(Document).where(
                 Document.dataset_id == dataset_id,
@@ -1921,7 +1917,7 @@ class DocumentService:
         return documents
 
     @staticmethod
-    def get_error_documents_by_dataset_id(dataset_id: str, session: scoped_session | Session) -> Sequence[Document]:
+    def get_error_documents_by_dataset_id(dataset_id: str, session: Session) -> Sequence[Document]:
         documents = session.scalars(
             select(Document).where(
                 Document.dataset_id == dataset_id,
@@ -1931,7 +1927,7 @@ class DocumentService:
         return documents
 
     @staticmethod
-    def get_batch_documents(dataset_id: str, batch: str, session: scoped_session | Session) -> Sequence[Document]:
+    def get_batch_documents(dataset_id: str, batch: str, session: Session) -> Sequence[Document]:
         assert isinstance(current_user, Account)
         documents = session.scalars(
             select(Document).where(
@@ -1944,7 +1940,7 @@ class DocumentService:
         return documents
 
     @staticmethod
-    def get_document_file_detail(file_id: str, session: scoped_session | Session):
+    def get_document_file_detail(file_id: str, session: Session):
         file_detail = session.get(UploadFile, file_id)
         return file_detail
 
@@ -1956,7 +1952,7 @@ class DocumentService:
             return False
 
     @staticmethod
-    def delete_document(document, session: scoped_session | Session):
+    def delete_document(document, session: Session):
         # trigger document_was_deleted signal
         file_id = None
         if document.data_source_type == DataSourceType.UPLOAD_FILE:
@@ -1976,7 +1972,7 @@ class DocumentService:
         dataset_ref: DatasetRef,
         document_ids: list[str],
         doc_form: str | None,
-        session: scoped_session | Session,
+        session: Session,
     ):
         # Check if document_ids is not empty to avoid WHERE false condition
         if not document_ids or len(document_ids) == 0:
@@ -2042,7 +2038,7 @@ class DocumentService:
         return document
 
     @staticmethod
-    def pause_document(document, session: scoped_session | Session):
+    def pause_document(document, session: Session):
         if document.indexing_status not in {
             IndexingStatus.WAITING,
             IndexingStatus.PARSING,
@@ -2064,7 +2060,7 @@ class DocumentService:
         redis_client.setnx(indexing_cache_key, "True")
 
     @staticmethod
-    def recover_document(document, session: scoped_session | Session):
+    def recover_document(document, session: Session):
         if not document.is_paused:
             raise DocumentIndexingError()
         # update document to be recover
@@ -2081,7 +2077,7 @@ class DocumentService:
         recover_document_indexing_task.delay(document.dataset_id, document.id)
 
     @staticmethod
-    def retry_document(dataset_id: str, documents: list[Document], session: scoped_session | Session):
+    def retry_document(dataset_id: str, documents: list[Document], session: Session):
         for document in documents:
             # add retry flag
             retry_indexing_cache_key = f"document_{document.id}_is_retried"
@@ -2101,7 +2097,7 @@ class DocumentService:
         retry_document_indexing_task.delay(dataset_id, document_ids, current_user.id)
 
     @staticmethod
-    def sync_website_document(dataset_id: str, document: Document, session: scoped_session | Session):
+    def sync_website_document(dataset_id: str, document: Document, session: Session):
         # add sync flag
         sync_indexing_cache_key = f"document_{document.id}_is_sync"
         cache_result = redis_client.get(sync_indexing_cache_key)
@@ -2121,7 +2117,7 @@ class DocumentService:
         sync_website_document_indexing_task.delay(dataset_id, document.id)
 
     @staticmethod
-    def get_documents_position(dataset_id, session: scoped_session | Session):
+    def get_documents_position(dataset_id, session: Session):
         document = session.scalar(
             select(Document).where(Document.dataset_id == dataset_id).order_by(Document.position.desc()).limit(1)
         )
@@ -2138,7 +2134,7 @@ class DocumentService:
         dataset_process_rule: DatasetProcessRule | None = None,
         created_from: str = DocumentCreatedFrom.WEB,
         *,
-        session: scoped_session | Session,
+        session: Session,
     ) -> tuple[list[Document], str]:
         # check doc_form
         DatasetService.check_doc_form(dataset, knowledge_config.doc_form)
@@ -2794,7 +2790,7 @@ class DocumentService:
         return document
 
     @staticmethod
-    def get_tenant_documents_count(session: scoped_session | Session):
+    def get_tenant_documents_count(session: Session):
         assert isinstance(current_user, Account)
 
         documents_count = (
@@ -2818,7 +2814,7 @@ class DocumentService:
         dataset_process_rule: DatasetProcessRule | None = None,
         created_from: str = DocumentCreatedFrom.WEB,
         *,
-        session: scoped_session | Session,
+        session: Session,
     ):
         assert isinstance(current_user, Account)
 
@@ -2945,7 +2941,7 @@ class DocumentService:
 
     @staticmethod
     def save_document_without_dataset_id(
-        tenant_id: str, knowledge_config: KnowledgeConfig, account: Account, session: scoped_session | Session
+        tenant_id: str, knowledge_config: KnowledgeConfig, account: Account, session: Session
     ):
         assert isinstance(current_user, Account)
         assert current_user.current_tenant_id is not None
@@ -3134,7 +3130,7 @@ class DocumentService:
         document_ids: list[str],
         action: Literal["enable", "disable", "archive", "un_archive"],
         user,
-        session: scoped_session | Session,
+        session: Session,
     ):
         """
         Batch update document status.
@@ -3606,7 +3602,7 @@ class SegmentService:
                 elif document.doc_form in (IndexStructureType.PARAGRAPH_INDEX, IndexStructureType.QA_INDEX):
                     if args.enabled or keyword_changed:
                         # update segment vector index
-                        VectorService.update_segment_vector(args.keywords, segment, dataset)
+                        VectorService.update_segment_vector(session, args.keywords, segment, dataset)
                 # update summary index if summary is provided and has changed
                 if args.summary is not None:
                     # When user manually provides summary, allow saving even if summary_index_setting doesn't exist
@@ -3707,7 +3703,7 @@ class SegmentService:
                         )
                 elif document.doc_form in (IndexStructureType.PARAGRAPH_INDEX, IndexStructureType.QA_INDEX):
                     # update segment vector index
-                    VectorService.update_segment_vector(args.keywords, segment, dataset)
+                    VectorService.update_segment_vector(session, args.keywords, segment, dataset)
                 # Handle summary index when content changed
                 if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
                     from models.dataset import DocumentSegmentSummary
@@ -3791,7 +3787,7 @@ class SegmentService:
 
     @classmethod
     def delete_segment(
-        cls, segment: DocumentSegment, document: Document, dataset: Dataset, session: scoped_session | Session
+        cls, segment: DocumentSegment, document: Document, dataset: Dataset, session: Session
     ):
         indexing_cache_key = f"segment_{segment.id}_delete_indexing"
         cache_result = redis_client.get(indexing_cache_key)
@@ -3954,7 +3950,7 @@ class SegmentService:
         segment: DocumentSegment,
         document: Document,
         dataset: Dataset,
-        session: scoped_session | Session,
+        session: Session,
     ) -> ChildChunk:
         assert isinstance(current_user, Account)
 
@@ -4003,7 +3999,7 @@ class SegmentService:
         segment: DocumentSegment,
         document: Document,
         dataset: Dataset,
-        session: scoped_session | Session,
+        session: Session,
     ) -> list[ChildChunk]:
         assert isinstance(current_user, Account)
         child_chunks = session.scalars(
@@ -4078,7 +4074,7 @@ class SegmentService:
         segment: DocumentSegment,
         document: Document,
         dataset: Dataset,
-        session: scoped_session | Session,
+        session: Session,
     ) -> ChildChunk:
         assert current_user is not None
 
@@ -4098,7 +4094,7 @@ class SegmentService:
         return child_chunk
 
     @classmethod
-    def delete_child_chunk(cls, child_chunk: ChildChunk, dataset: Dataset, session: scoped_session | Session):
+    def delete_child_chunk(cls, child_chunk: ChildChunk, dataset: Dataset, session: Session):
         session.delete(child_chunk)
         try:
             VectorService.delete_child_chunk_vector(child_chunk, dataset)
@@ -4110,7 +4106,14 @@ class SegmentService:
 
     @classmethod
     def get_child_chunks(
-            cls, session: Session, segment_id: str, document_id: str, dataset_id: str, page: int, limit: int, keyword: str | None = None
+        cls,
+        session: Session,
+        segment_id: str,
+        document_id: str,
+        dataset_id: str,
+        page: int,
+        limit: int,
+        keyword: str | None = None,
     ):
         assert isinstance(current_user, Account)
 
@@ -4131,7 +4134,7 @@ class SegmentService:
 
     @classmethod
     def get_child_chunk_by_id(
-        cls, child_chunk_id: str, tenant_id: str, session: scoped_session | Session
+        cls, child_chunk_id: str, tenant_id: str, session: Session
     ) -> ChildChunk | None:
         """Get a child chunk by its ID."""
         result = session.scalar(
@@ -4140,7 +4143,9 @@ class SegmentService:
         return result if isinstance(result, ChildChunk) else None
 
     @classmethod
-    def get_child_chunk_by_segment_ref(cls, session: Session, child_chunk_id: str, segment_ref: SegmentRef) -> ChildChunk | None:
+    def get_child_chunk_by_segment_ref(
+        cls, session: Session, child_chunk_id: str, segment_ref: SegmentRef
+    ) -> ChildChunk | None:
         """Get a child chunk through the full tenant/dataset/document/segment chain."""
         result = session.scalar(
             select(ChildChunk)
@@ -4186,7 +4191,7 @@ class SegmentService:
 
     @classmethod
     def get_segment_by_id(
-        cls, segment_id: str, tenant_id: str, session: scoped_session | Session
+        cls, segment_id: str, tenant_id: str, session: Session
     ) -> DocumentSegment | None:
         """Get a segment by its ID."""
         result = session.scalar(
@@ -4249,7 +4254,7 @@ class SegmentService:
 class DatasetCollectionBindingService:
     @classmethod
     def get_dataset_collection_binding(
-        cls, provider_name: str, model_name: str, session: scoped_session | Session, collection_type: str = "dataset"
+        cls, provider_name: str, model_name: str, session: Session, collection_type: str = "dataset"
     ) -> DatasetCollectionBinding:
         dataset_collection_binding = session.scalar(
             select(DatasetCollectionBinding)
@@ -4275,7 +4280,7 @@ class DatasetCollectionBindingService:
 
     @classmethod
     def get_dataset_collection_binding_by_id_and_type(
-        cls, collection_binding_id: str, session: scoped_session | Session, collection_type: str = "dataset"
+        cls, collection_binding_id: str, session: Session, collection_type: str = "dataset"
     ) -> DatasetCollectionBinding:
         dataset_collection_binding = session.scalar(
             select(DatasetCollectionBinding)
@@ -4293,7 +4298,7 @@ class DatasetCollectionBindingService:
 
 class DatasetPermissionService:
     @classmethod
-    def get_dataset_partial_member_list(cls, dataset_id, session: scoped_session | Session):
+    def get_dataset_partial_member_list(cls, dataset_id, session: Session):
         user_list_query = session.scalars(
             select(
                 DatasetPermission.account_id,
@@ -4303,7 +4308,7 @@ class DatasetPermissionService:
         return user_list_query
 
     @classmethod
-    def update_partial_member_list(cls, tenant_id, dataset_id, user_list, session: scoped_session | Session):
+    def update_partial_member_list(cls, tenant_id, dataset_id, user_list, session: Session):
         try:
             session.execute(delete(DatasetPermission).where(DatasetPermission.dataset_id == dataset_id))
             permissions = []

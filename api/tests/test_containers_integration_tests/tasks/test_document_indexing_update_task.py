@@ -139,17 +139,17 @@ class TestDocumentIndexingUpdateTask:
         clean_call = mock_external_dependencies["processor"].clean.call_args
         assert clean_call is not None
         args, kwargs = clean_call
-        # args[0] is a Dataset instance (from another session) — validate by id
-        assert getattr(args[0], "id", None) == dataset.id
-        # args[1] should contain our node_ids
-        assert set(args[1]) == set(node_ids)
+        # args[1] is a Dataset instance (from another session) — validate by id
+        assert getattr(args[1], "id", None) == dataset.id
+        # args[2] should contain our node_ids
+        assert set(args[2]) == set(node_ids)
         assert kwargs.get("with_keywords") is True
         assert kwargs.get("delete_child_chunks") is True
 
         # Assert indexing runner invoked with the updated document
         run_call = mock_external_dependencies["runner_instance"].run.call_args
         assert run_call is not None
-        run_docs = run_call[0][0]
+        run_docs = run_call[0][1]
         assert len(run_docs) == 1
         first = run_docs[0]
         assert getattr(first, "id", None) == document.id

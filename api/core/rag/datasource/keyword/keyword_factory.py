@@ -1,5 +1,7 @@
 from typing import Any
 
+from sqlalchemy.orm import Session
+
 from configs import dify_config
 from core.rag.datasource.keyword.keyword_base import BaseKeyword
 from core.rag.datasource.keyword.keyword_type import KeyWordType
@@ -27,17 +29,17 @@ class Keyword:
             case _:
                 raise ValueError(f"Keyword store {keyword_type} is not supported.")
 
-    def create(self, texts: list[Document], **kwargs):
-        self._keyword_processor.create(texts, **kwargs)
+    def create(self, session: Session, texts: list[Document], **kwargs: Any):
+        self._keyword_processor.create(session, texts, **kwargs)
 
-    def add_texts(self, texts: list[Document], **kwargs):
-        self._keyword_processor.add_texts(texts, **kwargs)
+    def add_texts(self, session: Session, texts: list[Document], **kwargs: Any):
+        self._keyword_processor.add_texts(session, texts, **kwargs)
 
     def text_exists(self, id: str) -> bool:
         return self._keyword_processor.text_exists(id)
 
-    def delete_by_ids(self, ids: list[str]):
-        self._keyword_processor.delete_by_ids(ids)
+    def delete_by_ids(self, session: Session, ids: list[str], **kwargs: Any):
+        self._keyword_processor.delete_by_ids(session, ids, **kwargs)
 
     def delete(self):
         self._keyword_processor.delete()

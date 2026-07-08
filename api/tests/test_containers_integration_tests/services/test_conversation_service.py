@@ -719,7 +719,9 @@ class TestConversationServiceMessageAnnotation:
         args = {"message_id": message.id, "answer": "AI is artificial intelligence"}
 
         # Act
-        result = AppAnnotationService.up_insert_app_annotation_from_message(args, app_model.id)
+        result = AppAnnotationService.up_insert_app_annotation_from_message(
+            db_session_with_containers, args, app_model.id
+        )
 
         # Assert
         assert result.message_id == message.id
@@ -753,7 +755,9 @@ class TestConversationServiceMessageAnnotation:
         }
 
         # Act
-        result = AppAnnotationService.up_insert_app_annotation_from_message(args, app_model.id)
+        result = AppAnnotationService.up_insert_app_annotation_from_message(
+            db_session_with_containers, args, app_model.id
+        )
 
         # Assert
         assert result.message_id is None
@@ -802,7 +806,9 @@ class TestConversationServiceMessageAnnotation:
         args = {"message_id": message.id, "answer": "Updated annotation content"}
 
         # Act
-        result = AppAnnotationService.up_insert_app_annotation_from_message(args, app_model.id)
+        result = AppAnnotationService.up_insert_app_annotation_from_message(
+            db_session_with_containers, args, app_model.id
+        )
 
         # Assert
         assert result.id == existing_annotation.id
@@ -838,7 +844,7 @@ class TestConversationServiceMessageAnnotation:
 
         # Act
         result_items, result_total = AppAnnotationService.get_annotation_list_by_app_id(
-            app_id=app_model.id, page=1, limit=10, keyword=""
+            db_session_with_containers, app_id=app_model.id, page=1, limit=10, keyword=""
         )
 
         # Assert
@@ -883,6 +889,7 @@ class TestConversationServiceMessageAnnotation:
 
         # Act
         result_items, result_total = AppAnnotationService.get_annotation_list_by_app_id(
+            db_session_with_containers,
             app_id=app_model.id,
             page=1,
             limit=10,
@@ -914,7 +921,7 @@ class TestConversationServiceMessageAnnotation:
         }
 
         # Act
-        result = AppAnnotationService.insert_app_annotation_directly(args, app_model.id)
+        result = AppAnnotationService.insert_app_annotation_directly(db_session_with_containers, args, app_model.id)
 
         # Assert
         assert result.question == args["question"]
@@ -982,7 +989,7 @@ class TestConversationServiceExport:
         mock_current_account.return_value = (account, app_model.tenant_id)
 
         # Act
-        result = AppAnnotationService.export_annotation_list_by_app_id(app_model.id)
+        result = AppAnnotationService.export_annotation_list_by_app_id(db_session_with_containers, app_model.id)
 
         # Assert
         assert len(result) == 10

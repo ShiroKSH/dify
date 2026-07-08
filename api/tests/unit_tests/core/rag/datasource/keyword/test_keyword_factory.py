@@ -48,17 +48,18 @@ def test_keyword_methods_forward_to_processor():
     keyword._keyword_processor = processor
 
     docs = [Document(page_content="doc", metadata={"doc_id": "doc-1"})]
-    keyword.create(docs, foo="bar")
-    keyword.add_texts(docs, batch=True)
+    session = MagicMock()
+    keyword.create(session, docs, foo="bar")
+    keyword.add_texts(session, docs, batch=True, keywords_list=[["kw"]])
     assert keyword.text_exists("doc-1") is True
-    keyword.delete_by_ids(["doc-1"])
+    keyword.delete_by_ids(session, ["doc-1"])
     keyword.delete()
     assert keyword.search("query", top_k=1) == processor.search.return_value
 
-    processor.create.assert_called_once_with(docs, foo="bar")
-    processor.add_texts.assert_called_once_with(docs, batch=True)
+    processor.create.assert_called_once_with(session, docs, foo="bar")
+    processor.add_texts.assert_called_once_with(session, docs, batch=True, keywords_list=[["kw"]])
     processor.text_exists.assert_called_once_with("doc-1")
-    processor.delete_by_ids.assert_called_once_with(["doc-1"])
+    processor.delete_by_ids.assert_called_once_with(session, ["doc-1"])
     processor.delete.assert_called_once()
     processor.search.assert_called_once_with("query", top_k=1)
 

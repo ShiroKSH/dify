@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from typing import Any, Protocol, TypedDict
 
 from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
 
 
 class IndexingResultDict(TypedDict):
@@ -38,6 +39,7 @@ class IndexProcessorProtocol(Protocol):
 
     def index_and_clean(
         self,
+        session: Session,
         dataset_id: str,
         document_id: str,
         original_document_id: str,

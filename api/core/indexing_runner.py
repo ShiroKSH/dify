@@ -11,10 +11,10 @@ from typing import Any
 from flask import Flask, current_app
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
-
 from sqlalchemy.orm.exc import ObjectDeletedError
 
 from configs import dify_config
+from core.db.session_factory import session_factory
 from core.entities.knowledge_entities import IndexingEstimate, PreviewDetail, QAPreviewDetail
 from core.errors.error import ProviderTokenNotInitError
 from core.model_manager import ModelInstance, ModelManager
@@ -33,7 +33,6 @@ from core.rag.splitter.fixed_text_splitter import (
 )
 from core.rag.splitter.text_splitter import TextSplitter
 from core.tools.utils.web_reader_tool import get_image_upload_file_ids
-from extensions.ext_database import db
 from extensions.ext_redis import redis_client
 from extensions.ext_storage import storage
 from graphon.model_runtime.entities.model_entities import ModelType
@@ -396,7 +395,11 @@ class IndexingRunner:
         return IndexingEstimate(total_segments=total_segments, preview=preview_texts)
 
     def _extract(
-            self, session: Session, index_processor: BaseIndexProcessor, dataset_document: DatasetDocument, process_rule: Mapping[str, Any]
+        self,
+        session: Session,
+        index_processor: BaseIndexProcessor,
+        dataset_document: DatasetDocument,
+        process_rule: Mapping[str, Any],
     ) -> list[Document]:
         data_source_info = dataset_document.data_source_info_dict
         text_docs = []
@@ -635,12 +638,11 @@ class IndexingRunner:
                     futures.append(
                         executor.submit(
                             self._process_chunk,
-                            session,
                             current_app._get_current_object(),  # type: ignore
-                            index_processor,
+                            dataset_document.doc_form,
                             chunk_documents,
-                            dataset,
-                            dataset_document,
+                            dataset.id,
+                            dataset_document.id,
                             embedding_model_instance,
                         )
                     )
@@ -669,20 +671,80 @@ class IndexingRunner:
         )
 
     @staticmethod
-    def _process_keyword_index(session: Session, flask_app, dataset_id, document_id, documents):
+    def _process_keyword_index(flask_app: Flask, dataset_id: str, document_id: str, documents: list[Document]):
         with flask_app.app_context():
-            dataset = session.get(Dataset, dataset_id)
-            if not dataset:
-                raise ValueError("no dataset found")
-            keyword = Keyword(dataset)
-            keyword.create(documents)
-            if dataset.indexing_technique != IndexTechniqueType.HIGH_QUALITY:
-                document_ids = [document.metadata["doc_id"] for document in documents]
+            with session_factory.create_session() as session:
+                dataset = session.get(Dataset, dataset_id)
+                if not dataset:
+                    raise ValueError("no dataset found")
+                keyword = Keyword(dataset)
+                keyword.create(session, documents)
+                if dataset.indexing_technique != IndexTechniqueType.HIGH_QUALITY:
+                    document_ids = [document.metadata["doc_id"] for document in documents]
+                    session.execute(
+                        update(DocumentSegment)
+                        .where(
+                            DocumentSegment.document_id == document_id,
+                            DocumentSegment.dataset_id == dataset_id,
+                            DocumentSegment.index_node_id.in_(document_ids),
+                            DocumentSegment.status == SegmentStatus.INDEXING,
+                        )
+                        .values(
+                            status=SegmentStatus.COMPLETED,
+                            enabled=True,
+                            completed_at=naive_utc_now(),
+                        )
+                    )
+                session.commit()
+
+    def _process_chunk(
+        self,
+        flask_app: Flask,
+        index_type: str,
+        chunk_documents: list[Document],
+        dataset_id: str,
+        dataset_document_id: str,
+        embedding_model_instance: ModelInstance | None,
+    ):
+        with flask_app.app_context():
+            with session_factory.create_session() as session:
+                dataset = session.get(Dataset, dataset_id)
+                if not dataset:
+                    raise ValueError("no dataset found")
+
+                dataset_document = session.get(DatasetDocument, dataset_document_id)
+                if not dataset_document:
+                    raise ValueError("no document found")
+
+                # check document is paused
+                self._check_document_paused_status(dataset_document.id)
+
+                tokens = 0
+                if embedding_model_instance:
+                    page_content_list = [document.page_content for document in chunk_documents]
+                    tokens += sum(embedding_model_instance.get_text_embedding_num_tokens(page_content_list))
+
+                multimodal_documents = []
+                for document in chunk_documents:
+                    if document.attachments and dataset.is_multimodal:
+                        multimodal_documents.extend(document.attachments)
+
+                # load index
+                index_processor = IndexProcessorFactory(index_type).init_index_processor()
+                index_processor.load(
+                    dataset,
+                    chunk_documents,
+                    multimodal_documents=multimodal_documents,
+                    with_keywords=False,
+                    session=session,
+                )
+
+                document_ids = [document.metadata["doc_id"] for document in chunk_documents]
                 session.execute(
                     update(DocumentSegment)
                     .where(
-                        DocumentSegment.document_id == document_id,
-                        DocumentSegment.dataset_id == dataset_id,
+                        DocumentSegment.document_id == dataset_document.id,
+                        DocumentSegment.dataset_id == dataset.id,
                         DocumentSegment.index_node_id.in_(document_ids),
                         DocumentSegment.status == SegmentStatus.INDEXING,
                     )
@@ -693,56 +755,9 @@ class IndexingRunner:
                     )
                 )
 
-                session.flush()
+                session.commit()
 
-    def _process_chunk(
-        self,
-        session: Session,
-        flask_app: Flask,
-        index_processor: BaseIndexProcessor,
-        chunk_documents: list[Document],
-        dataset: Dataset,
-        dataset_document: DatasetDocument,
-        embedding_model_instance: ModelInstance | None,
-    ):
-        with flask_app.app_context():
-            # check document is paused
-            self._check_document_paused_status(dataset_document.id)
-
-            tokens = 0
-            if embedding_model_instance:
-                page_content_list = [document.page_content for document in chunk_documents]
-                tokens += sum(embedding_model_instance.get_text_embedding_num_tokens(page_content_list))
-
-            multimodal_documents = []
-            for document in chunk_documents:
-                if document.attachments and dataset.is_multimodal:
-                    multimodal_documents.extend(document.attachments)
-
-            # load index
-            index_processor.load(
-                dataset, chunk_documents, multimodal_documents=multimodal_documents, with_keywords=False
-            )
-
-            document_ids = [document.metadata["doc_id"] for document in chunk_documents]
-            session.execute(
-                update(DocumentSegment)
-                .where(
-                    DocumentSegment.document_id == dataset_document.id,
-                    DocumentSegment.dataset_id == dataset.id,
-                    DocumentSegment.index_node_id.in_(document_ids),
-                    DocumentSegment.status == SegmentStatus.INDEXING,
-                )
-                .values(
-                    status=SegmentStatus.COMPLETED,
-                    enabled=True,
-                    completed_at=naive_utc_now(),
-                )
-            )
-
-            session.flush()
-
-            return tokens
+                return tokens
 
     @staticmethod
     def _check_document_paused_status(document_id: str):
@@ -791,7 +806,7 @@ class IndexingRunner:
         session.execute(
             update(DocumentSegment).where(DocumentSegment.document_id == dataset_document_id).values(update_params)
         )
-        session.commit()
+        session.flush()
 
     def _transform(
         self,
@@ -831,7 +846,9 @@ class IndexingRunner:
 
         return documents
 
-    def _load_segments(self, session: Session, dataset: Dataset, dataset_document: DatasetDocument, documents: list[Document]):
+    def _load_segments(
+        self, session: Session, dataset: Dataset, dataset_document: DatasetDocument, documents: list[Document]
+    ):
         # save node to document segment
         doc_store = DatasetDocumentStore(
             dataset=dataset, user_id=dataset_document.created_by, document_id=dataset_document.id
@@ -839,7 +856,9 @@ class IndexingRunner:
 
         # add document segments
         doc_store.add_documents(
-            docs=documents, save_child=dataset_document.doc_form == IndexStructureType.PARENT_CHILD_INDEX
+            docs=documents,
+            save_child=dataset_document.doc_form == IndexStructureType.PARENT_CHILD_INDEX,
+            session=session,
         )
 
         # update document status to indexing

@@ -91,46 +91,41 @@ class IndexProcessor:
         # delete from vector index
         if index_node_ids:
             index_processor.clean(session, dataset, index_node_ids, with_keywords=True, delete_child_chunks=True)
-
-        with session_factory.create_session() as session, session.begin():
-            if index_node_ids:
-                segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.document_id == original_document_id)
-                session.execute(segment_delete_stmt)
+            segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.document_id == original_document_id)
+            session.execute(segment_delete_stmt)
+            session.flush()
 
         index_processor.index(session, dataset, document, chunks)
         indexing_end_at = time.perf_counter()
 
-        with session_factory.create_session() as session, session.begin():
-            document.indexing_latency = indexing_end_at - indexing_start_at
-            document.indexing_status = "completed"
-            document.completed_at = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
-            document.word_count = (
-                session.scalar(
-                    select(func.sum(DocumentSegment.word_count)).where(
-                        DocumentSegment.document_id == document_id,
-                        DocumentSegment.dataset_id == dataset_id,
-                    )
-                )
-            ) or 0
-            # Update need_summary based on dataset's summary_index_setting
-            if summary_index_setting and summary_index_setting.get("enable") is True:
-                document.need_summary = True
-            else:
-                document.need_summary = False
-            session.add(document)
-            # update document segment status
-            session.execute(
-                update(DocumentSegment)
-                .where(
+        document.indexing_latency = indexing_end_at - indexing_start_at
+        document.indexing_status = "completed"
+        document.completed_at = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+        document.word_count = (
+            session.scalar(
+                select(func.sum(DocumentSegment.word_count)).where(
                     DocumentSegment.document_id == document_id,
                     DocumentSegment.dataset_id == dataset_id,
                 )
-                .values(
-                    status="completed",
-                    enabled=True,
-                    completed_at=datetime.datetime.now(datetime.UTC).replace(tzinfo=None),
-                )
             )
+        ) or 0
+        # Update need_summary based on dataset's summary_index_setting
+        document.need_summary = bool(summary_index_setting and summary_index_setting.get("enable") is True)
+        session.add(document)
+        # update document segment status
+        session.execute(
+            update(DocumentSegment)
+            .where(
+                DocumentSegment.document_id == document_id,
+                DocumentSegment.dataset_id == dataset_id,
+            )
+            .values(
+                status="completed",
+                enabled=True,
+                completed_at=datetime.datetime.now(datetime.UTC).replace(tzinfo=None),
+            )
+        )
+        session.flush()
 
         result: IndexingResultDict = {
             "dataset_id": dataset_id,

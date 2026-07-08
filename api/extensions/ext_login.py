@@ -5,11 +5,12 @@ import flask_login
 from flask import Request, Response, request
 from flask_login import user_loaded_from_request, user_logged_in
 from sqlalchemy import select
-from werkzeug.exceptions import NotFound, Unauthorized
 from sqlalchemy.orm import Session
+from werkzeug.exceptions import NotFound, Unauthorized
 
 from configs import dify_config
 from constants import HEADER_NAME_APP_CODE
+from core.db.session_factory import session_factory
 from dify_app import DifyApp
 from libs.passport import PassportService
 from libs.token import extract_access_token, extract_console_cookie_token, extract_webapp_passport
@@ -44,8 +45,14 @@ login_manager = DifyLoginManager()
 
 # Flask-Login configuration
 @login_manager.request_loader
-def load_user_from_request(session: Session, request_from_flask_login: Request) -> LoginUser | None:
+def load_user_from_request(request_from_flask_login: Request) -> LoginUser | None:
     """Load user based on the request."""
+    with session_factory.create_session() as session:
+        return _load_user_from_request(session, request_from_flask_login)
+
+
+def _load_user_from_request(session: Session, request_from_flask_login: Request) -> LoginUser | None:
+    """Load user based on the request using an explicit database session."""
     del request_from_flask_login
 
     # Skip authentication for documentation endpoints

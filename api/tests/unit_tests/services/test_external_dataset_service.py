@@ -162,7 +162,7 @@ class TestExternalDatasetServiceGetAPIs:
 
         # Act
         result_items, result_total = ExternalDatasetService.get_external_knowledge_apis(
-            page=page, per_page=per_page, tenant_id=tenant_id
+            MagicMock(), page=page, per_page=per_page, tenant_id=tenant_id
         )
 
         # Assert
@@ -190,7 +190,7 @@ class TestExternalDatasetServiceGetAPIs:
 
         # Act
         result_items, result_total = ExternalDatasetService.get_external_knowledge_apis(
-            page=1, per_page=10, tenant_id=tenant_id, search=search
+            MagicMock(), page=1, per_page=10, tenant_id=tenant_id, search=search
         )
 
         # Assert
@@ -211,7 +211,7 @@ class TestExternalDatasetServiceGetAPIs:
 
         # Act
         result_items, result_total = ExternalDatasetService.get_external_knowledge_apis(
-            page=1, per_page=10, tenant_id="tenant-123"
+            MagicMock(), page=1, per_page=10, tenant_id="tenant-123"
         )
 
         # Assert
@@ -233,7 +233,7 @@ class TestExternalDatasetServiceGetAPIs:
 
         # Act
         result_items, result_total = ExternalDatasetService.get_external_knowledge_apis(
-            page=1, per_page=10, tenant_id="tenant-123"
+            MagicMock(), page=1, per_page=10, tenant_id="tenant-123"
         )
 
         # Assert
@@ -255,7 +255,7 @@ class TestExternalDatasetServiceGetAPIs:
 
         # Act
         result_items, result_total = ExternalDatasetService.get_external_knowledge_apis(
-            page=10, per_page=10, tenant_id="tenant-123"
+            MagicMock(), page=10, per_page=10, tenant_id="tenant-123"
         )
 
         # Assert
@@ -280,7 +280,7 @@ class TestExternalDatasetServiceGetAPIs:
 
         # Act
         result_items, result_total = ExternalDatasetService.get_external_knowledge_apis(
-            page=1, per_page=10, tenant_id="tenant-123", search="PRODUCTION"
+            MagicMock(), page=1, per_page=10, tenant_id="tenant-123", search="PRODUCTION"
         )
 
         # Assert
@@ -302,7 +302,7 @@ class TestExternalDatasetServiceGetAPIs:
 
         # Act
         result_items, result_total = ExternalDatasetService.get_external_knowledge_apis(
-            page=1, per_page=10, tenant_id="tenant-123", search="v2.0"
+            MagicMock(), page=1, per_page=10, tenant_id="tenant-123", search="v2.0"
         )
 
         # Assert
@@ -323,7 +323,7 @@ class TestExternalDatasetServiceGetAPIs:
 
         # Act
         result_items, result_total = ExternalDatasetService.get_external_knowledge_apis(
-            page=1, per_page=100, tenant_id="tenant-123"
+            MagicMock(), page=1, per_page=100, tenant_id="tenant-123"
         )
 
         # Assert
@@ -348,7 +348,7 @@ class TestExternalDatasetServiceGetAPIs:
 
         # Act
         result_items, result_total = ExternalDatasetService.get_external_knowledge_apis(
-            page=1, per_page=10, tenant_id="tenant-123"
+            MagicMock(), page=1, per_page=10, tenant_id="tenant-123"
         )
 
         # Assert

@@ -14,8 +14,9 @@ Focus on:
 - API endpoint business logic and error handling
 """
 
+import inspect
 import uuid
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 from flask import Flask
@@ -38,6 +39,23 @@ from libs.datetime_utils import naive_utc_now
 from models.dataset import ChildChunk, Dataset, Document, DocumentSegment
 from models.enums import IndexingStatus, SegmentType
 from services.dataset_service import DocumentService, SegmentService
+
+
+def _session_factory_mock():
+    mock_factory = MagicMock()
+    mock_session = MagicMock()
+    mock_factory.session = mock_session
+
+    transaction = MagicMock()
+    transaction.__enter__.return_value = mock_session
+    transaction.__exit__.return_value = None
+    mock_factory.get_session_maker.return_value.begin.return_value = transaction
+
+    read_session = MagicMock()
+    read_session.__enter__.return_value = mock_session
+    read_session.__exit__.return_value = None
+    mock_factory.create_session.return_value = read_session
+    return mock_factory
 
 
 def _segment_response_dict(summary: str | None = None):
@@ -885,10 +903,10 @@ class TestSegmentApiGet:
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_list_segments_success(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -902,7 +920,7 @@ class TestSegmentApiGet:
         """Test successful segment list retrieval."""
         # Arrange
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = _document_for_dataset(
             mock_dataset, doc_form=IndexStructureType.PARAGRAPH_INDEX
         )
@@ -925,12 +943,12 @@ class TestSegmentApiGet:
         assert response["page"] == 1
 
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
-    def test_list_segments_dataset_not_found(self, mock_db, mock_account_fn, app, mock_tenant, mock_dataset):
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
+    def test_list_segments_dataset_not_found(self, session_factory, mock_account_fn, app, mock_tenant, mock_dataset):
         """Test 404 when dataset not found."""
         # Arrange
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = None
+        session_factory.session.scalar.return_value = None
 
         # Act & Assert
         with app.test_request_context(
@@ -943,14 +961,14 @@ class TestSegmentApiGet:
 
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_list_segments_document_not_found(
-        self, mock_db, mock_account_fn, mock_doc_svc, app, mock_tenant, mock_dataset
+        self, session_factory, mock_account_fn, mock_doc_svc, app, mock_tenant, mock_dataset
     ):
         """Test 404 when document not found."""
         # Arrange
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = None
 
         # Act & Assert
@@ -999,14 +1017,14 @@ class TestSegmentApiPost:
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
     def test_create_segments_success(
         self,
         mock_validate_token,
         mock_feature_svc,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -1023,7 +1041,7 @@ class TestSegmentApiPost:
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
 
         mock_dataset.indexing_technique = "economy"
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
 
         mock_doc = _document_for_dataset(mock_dataset)
         mock_doc.indexing_status = "completed"
@@ -1046,7 +1064,11 @@ class TestSegmentApiPost:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = SegmentApi()
-            response, status = api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id, document_id="doc-id")
+            response, status = api.post(
+                tenant_id=mock_tenant.id,
+                dataset_id=mock_dataset.id,
+                document_id="doc-id",
+            )
 
         # Assert
         assert status == 200
@@ -1055,14 +1077,14 @@ class TestSegmentApiPost:
 
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
     def test_create_segments_missing_segments(
         self,
         mock_validate_token,
         mock_feature_svc,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         app: Flask,
@@ -1075,7 +1097,7 @@ class TestSegmentApiPost:
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
 
         mock_dataset.indexing_technique = "economy"
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
 
         mock_doc = _document_for_dataset(mock_dataset)
         mock_doc.indexing_status = "completed"
@@ -1090,7 +1112,11 @@ class TestSegmentApiPost:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = SegmentApi()
-            response, status = api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id, document_id="doc-id")
+            response, status = api.post(
+                tenant_id=mock_tenant.id,
+                dataset_id=mock_dataset.id,
+                document_id="doc-id",
+            )
 
         # Assert
         assert status == 400
@@ -1098,14 +1124,14 @@ class TestSegmentApiPost:
 
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
     def test_create_segments_document_not_completed(
         self,
         mock_validate_token,
         mock_feature_svc,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         app: Flask,
@@ -1117,7 +1143,7 @@ class TestSegmentApiPost:
         self._setup_billing_mocks(mock_validate_token, mock_feature_svc, mock_tenant.id)
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
 
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
 
         mock_doc = _document_for_dataset(mock_dataset)
         mock_doc.indexing_status = "indexing"  # Not completed
@@ -1132,7 +1158,11 @@ class TestSegmentApiPost:
         ):
             api = SegmentApi()
             with pytest.raises(NotFound):
-                api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id, document_id="doc-id")
+                api.post(
+                    tenant_id=mock_tenant.id,
+                    dataset_id=mock_dataset.id,
+                    document_id="doc-id",
+                )
 
 
 class TestDatasetSegmentApiDelete:
@@ -1143,19 +1173,14 @@ class TestDatasetSegmentApiDelete:
     unwrapped method directly to bypass the billing decorator.
     """
 
-    @staticmethod
-    def _call_delete(api: DatasetSegmentApi, **kwargs):
-        """Call the unwrapped delete to skip billing decorators."""
-        return api.delete.__wrapped__(api, **kwargs)
-
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_delete_segment_success(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_dataset_svc,
@@ -1168,7 +1193,7 @@ class TestDatasetSegmentApiDelete:
         """Test successful segment deletion."""
         # Arrange
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_dataset_svc.check_dataset_model_setting.return_value = None
 
         mock_doc = _document_for_dataset(mock_dataset)
@@ -1183,8 +1208,10 @@ class TestDatasetSegmentApiDelete:
             method="DELETE",
         ):
             api = DatasetSegmentApi()
-            response = self._call_delete(
+            delete = inspect.unwrap(api.delete)
+            response = delete(
                 api,
+                session_factory.session,
                 tenant_id=mock_tenant.id,
                 dataset_id=mock_dataset.id,
                 document_id="doc-id",
@@ -1193,15 +1220,17 @@ class TestDatasetSegmentApiDelete:
 
         # Assert
         assert response == ("", 204)
-        mock_seg_svc.delete_segment.assert_called_once_with(mock_segment, mock_doc, mock_dataset, mock_db.session)
+        mock_seg_svc.delete_segment.assert_called_once_with(
+            mock_segment, mock_doc, mock_dataset, session_factory.session
+        )
 
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_delete_segment_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -1212,7 +1241,7 @@ class TestDatasetSegmentApiDelete:
         """Test 404 when segment not found."""
         # Arrange
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
 
         mock_doc = _document_for_dataset(mock_dataset)
         mock_doc.indexing_status = "completed"
@@ -1228,9 +1257,11 @@ class TestDatasetSegmentApiDelete:
             method="DELETE",
         ):
             api = DatasetSegmentApi()
+            delete = inspect.unwrap(api.delete)
             with pytest.raises(NotFound):
-                self._call_delete(
+                delete(
                     api,
+                    session_factory.session,
                     tenant_id=mock_tenant.id,
                     dataset_id=mock_dataset.id,
                     document_id="doc-id",
@@ -1240,10 +1271,10 @@ class TestDatasetSegmentApiDelete:
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_delete_segment_dataset_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_dataset_svc,
@@ -1254,7 +1285,7 @@ class TestDatasetSegmentApiDelete:
         """Test 404 when dataset not found for delete."""
         # Arrange
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = None
+        session_factory.session.scalar.return_value = None
 
         # Act & Assert
         with app.test_request_context(
@@ -1262,9 +1293,11 @@ class TestDatasetSegmentApiDelete:
             method="DELETE",
         ):
             api = DatasetSegmentApi()
+            delete = inspect.unwrap(api.delete)
             with pytest.raises(NotFound):
-                self._call_delete(
+                delete(
                     api,
+                    session_factory.session,
                     tenant_id=mock_tenant.id,
                     dataset_id=mock_dataset.id,
                     document_id="doc-id",
@@ -1274,10 +1307,10 @@ class TestDatasetSegmentApiDelete:
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_delete_segment_document_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_dataset_svc,
         mock_doc_svc,
@@ -1288,7 +1321,7 @@ class TestDatasetSegmentApiDelete:
         """Test 404 when document not found for delete."""
         # Arrange
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_dataset_svc.check_dataset_model_setting.return_value = None
         mock_doc_svc.get_document.return_value = None
 
@@ -1298,9 +1331,11 @@ class TestDatasetSegmentApiDelete:
             method="DELETE",
         ):
             api = DatasetSegmentApi()
+            delete = inspect.unwrap(api.delete)
             with pytest.raises(NotFound):
-                self._call_delete(
+                delete(
                     api,
+                    session_factory.session,
                     tenant_id=mock_tenant.id,
                     dataset_id=mock_dataset.id,
                     document_id="doc-id",
@@ -1341,14 +1376,14 @@ class TestDatasetSegmentApiUpdate:
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
     def test_update_segment_success(
         self,
         mock_validate_token,
         mock_feature_svc,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_dataset_svc,
         mock_doc_svc,
@@ -1364,7 +1399,7 @@ class TestDatasetSegmentApiUpdate:
         self._setup_billing_mocks(mock_validate_token, mock_feature_svc, mock_tenant.id)
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
         mock_dataset.indexing_technique = "economy"
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_dataset_svc.check_dataset_model_setting.return_value = None
         mock_doc_svc.get_document.return_value = _document_for_dataset(
             mock_dataset, doc_form=IndexStructureType.PARAGRAPH_INDEX
@@ -1397,14 +1432,14 @@ class TestDatasetSegmentApiUpdate:
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
     def test_update_segment_dataset_not_found(
         self,
         mock_validate_token,
         mock_feature_svc,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_dataset_svc,
         mock_doc_svc,
@@ -1415,7 +1450,7 @@ class TestDatasetSegmentApiUpdate:
         """Test 404 when dataset not found for update."""
         self._setup_billing_mocks(mock_validate_token, mock_feature_svc, mock_tenant.id)
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = None
+        session_factory.session.scalar.return_value = None
 
         with app.test_request_context(
             f"/datasets/{mock_dataset.id}/documents/doc-id/segments/seg-id",
@@ -1436,14 +1471,14 @@ class TestDatasetSegmentApiUpdate:
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
     def test_update_segment_not_found(
         self,
         mock_validate_token,
         mock_feature_svc,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_dataset_svc,
         mock_doc_svc,
@@ -1456,7 +1491,7 @@ class TestDatasetSegmentApiUpdate:
         self._setup_billing_mocks(mock_validate_token, mock_feature_svc, mock_tenant.id)
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
         mock_dataset.indexing_technique = "economy"
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_dataset_svc.check_dataset_model_setting.return_value = None
         mock_doc_svc.get_document.return_value = _document_for_dataset(mock_dataset)
         mock_seg_svc.get_segment_by_ref.return_value = None
@@ -1490,10 +1525,10 @@ class TestDatasetSegmentApiGetSingle:
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_get_single_segment_success(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_dataset_svc,
         mock_doc_svc,
@@ -1507,7 +1542,7 @@ class TestDatasetSegmentApiGetSingle:
     ):
         """Test successful single segment retrieval."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_dataset_svc.check_dataset_model_setting.return_value = None
         mock_doc = _document_for_dataset(mock_dataset, doc_form=IndexStructureType.PARAGRAPH_INDEX)
         mock_doc_svc.get_document.return_value = mock_doc
@@ -1537,10 +1572,10 @@ class TestDatasetSegmentApiGetSingle:
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_get_single_segment_includes_summary(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_dataset_svc,
         mock_doc_svc,
@@ -1554,7 +1589,7 @@ class TestDatasetSegmentApiGetSingle:
     ):
         """Test that single segment response includes summary content from SummaryIndexService."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_dataset_svc.check_dataset_model_setting.return_value = None
         mock_doc = _document_for_dataset(mock_dataset, doc_form=IndexStructureType.PARAGRAPH_INDEX)
         mock_doc_svc.get_document.return_value = mock_doc
@@ -1579,10 +1614,10 @@ class TestDatasetSegmentApiGetSingle:
         assert response["data"]["summary"] == "This is the segment summary"
 
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_get_single_segment_dataset_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         app: Flask,
         mock_tenant,
@@ -1590,7 +1625,7 @@ class TestDatasetSegmentApiGetSingle:
     ):
         """Test 404 when dataset not found."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = None
+        session_factory.session.scalar.return_value = None
 
         with app.test_request_context(
             f"/datasets/{mock_dataset.id}/documents/doc-id/segments/seg-id",
@@ -1608,10 +1643,10 @@ class TestDatasetSegmentApiGetSingle:
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_get_single_segment_document_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_dataset_svc,
         mock_doc_svc,
@@ -1621,7 +1656,7 @@ class TestDatasetSegmentApiGetSingle:
     ):
         """Test 404 when document not found."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_dataset_svc.check_dataset_model_setting.return_value = None
         mock_doc_svc.get_document.return_value = None
 
@@ -1642,10 +1677,10 @@ class TestDatasetSegmentApiGetSingle:
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.DatasetService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_get_single_segment_segment_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_dataset_svc,
         mock_doc_svc,
@@ -1656,7 +1691,7 @@ class TestDatasetSegmentApiGetSingle:
     ):
         """Test 404 when segment not found."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_dataset_svc.check_dataset_model_setting.return_value = None
         mock_doc_svc.get_document.return_value = _document_for_dataset(mock_dataset)
         mock_seg_svc.get_segment_by_ref.return_value = None
@@ -1685,10 +1720,10 @@ class TestChildChunkApiGet:
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_list_child_chunks_success(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -1698,7 +1733,7 @@ class TestChildChunkApiGet:
     ):
         """Test successful child chunk list retrieval."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = _document_for_dataset(mock_dataset)
         mock_seg_svc.get_segment_by_ref.return_value = Mock()
 
@@ -1725,10 +1760,10 @@ class TestChildChunkApiGet:
         assert response["page"] == 1
 
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_list_child_chunks_dataset_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         app: Flask,
         mock_tenant,
@@ -1736,7 +1771,7 @@ class TestChildChunkApiGet:
     ):
         """Test 404 when dataset not found."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = None
+        session_factory.session.scalar.return_value = None
 
         with app.test_request_context(
             f"/datasets/{mock_dataset.id}/documents/doc-id/segments/seg-id/child_chunks",
@@ -1753,10 +1788,10 @@ class TestChildChunkApiGet:
 
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_list_child_chunks_document_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         app: Flask,
@@ -1765,7 +1800,7 @@ class TestChildChunkApiGet:
     ):
         """Test 404 when document not found."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = None
 
         with app.test_request_context(
@@ -1784,10 +1819,10 @@ class TestChildChunkApiGet:
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_list_child_chunks_segment_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -1797,7 +1832,7 @@ class TestChildChunkApiGet:
     ):
         """Test 404 when segment not found."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = _document_for_dataset(mock_dataset)
         mock_seg_svc.get_segment_by_ref.return_value = None
 
@@ -1841,14 +1876,14 @@ class TestChildChunkApiPost:
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
     def test_create_child_chunk_success(
         self,
         mock_validate_token,
         mock_feature_svc,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -1860,7 +1895,7 @@ class TestChildChunkApiPost:
         self._setup_billing_mocks(mock_validate_token, mock_feature_svc, mock_tenant.id)
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
         mock_dataset.indexing_technique = "economy"
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = _document_for_dataset(mock_dataset)
         mock_seg_svc.get_segment_by_ref.return_value = Mock()
         mock_child = _child_chunk()
@@ -1884,14 +1919,14 @@ class TestChildChunkApiPost:
         assert "data" in response
 
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
     def test_create_child_chunk_dataset_not_found(
         self,
         mock_validate_token,
         mock_feature_svc,
-        mock_db,
+        session_factory,
         mock_account_fn,
         app: Flask,
         mock_tenant,
@@ -1900,7 +1935,7 @@ class TestChildChunkApiPost:
         """Test 404 when dataset not found."""
         self._setup_billing_mocks(mock_validate_token, mock_feature_svc, mock_tenant.id)
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = None
+        session_factory.session.scalar.return_value = None
 
         with app.test_request_context(
             f"/datasets/{mock_dataset.id}/documents/doc-id/segments/seg-id/child_chunks",
@@ -1920,14 +1955,14 @@ class TestChildChunkApiPost:
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
     def test_create_child_chunk_segment_not_found(
         self,
         mock_validate_token,
         mock_feature_svc,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -1938,7 +1973,7 @@ class TestChildChunkApiPost:
         """Test 404 when segment not found."""
         self._setup_billing_mocks(mock_validate_token, mock_feature_svc, mock_tenant.id)
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = _document_for_dataset(mock_dataset)
         mock_seg_svc.get_segment_by_ref.return_value = None
 
@@ -1967,21 +2002,13 @@ class TestDatasetChildChunkApiDelete:
     through both layers.
     """
 
-    @staticmethod
-    def _call_delete(api: DatasetChildChunkApi, **kwargs):
-        """Unwrap through both decorator layers."""
-        fn = api.delete
-        while hasattr(fn, "__wrapped__"):
-            fn = fn.__wrapped__
-        return fn(api, **kwargs)
-
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_delete_child_chunk_success(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -1991,7 +2018,7 @@ class TestDatasetChildChunkApiDelete:
     ):
         """Test successful child chunk deletion."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
 
         mock_doc = _document_for_dataset(mock_dataset)
         mock_doc_svc.get_document.return_value = mock_doc
@@ -2013,8 +2040,10 @@ class TestDatasetChildChunkApiDelete:
             method="DELETE",
         ):
             api = DatasetChildChunkApi()
-            response = self._call_delete(
+            delete = inspect.unwrap(api.delete)
+            response = delete(
                 api,
+                session_factory.session,
                 tenant_id=mock_tenant.id,
                 dataset_id=mock_dataset.id,
                 document_id="doc-id",
@@ -2028,10 +2057,10 @@ class TestDatasetChildChunkApiDelete:
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_delete_child_chunk_not_found(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -2041,7 +2070,7 @@ class TestDatasetChildChunkApiDelete:
     ):
         """Test 404 when child chunk not found."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = _document_for_dataset(mock_dataset)
 
         segment_id = str(uuid.uuid4())
@@ -2056,9 +2085,11 @@ class TestDatasetChildChunkApiDelete:
             method="DELETE",
         ):
             api = DatasetChildChunkApi()
+            delete = inspect.unwrap(api.delete)
             with pytest.raises(NotFound):
-                self._call_delete(
+                delete(
                     api,
+                    session_factory.session,
                     tenant_id=mock_tenant.id,
                     dataset_id=mock_dataset.id,
                     document_id="doc-id",
@@ -2069,10 +2100,10 @@ class TestDatasetChildChunkApiDelete:
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_delete_child_chunk_segment_document_mismatch(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -2082,7 +2113,7 @@ class TestDatasetChildChunkApiDelete:
     ):
         """Test 404 when segment does not belong to the document."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = _document_for_dataset(mock_dataset)
 
         segment_id = str(uuid.uuid4())
@@ -2093,9 +2124,11 @@ class TestDatasetChildChunkApiDelete:
             method="DELETE",
         ):
             api = DatasetChildChunkApi()
+            delete = inspect.unwrap(api.delete)
             with pytest.raises(NotFound):
-                self._call_delete(
+                delete(
                     api,
+                    session_factory.session,
                     tenant_id=mock_tenant.id,
                     dataset_id=mock_dataset.id,
                     document_id="doc-id",
@@ -2106,10 +2139,10 @@ class TestDatasetChildChunkApiDelete:
     @patch("controllers.service_api.dataset.segment.SegmentService")
     @patch("controllers.service_api.dataset.segment.DocumentService")
     @patch("controllers.service_api.dataset.segment.current_account_with_tenant")
-    @patch("controllers.service_api.dataset.segment.db")
+    @patch("controllers.common.session.session_factory", new_callable=_session_factory_mock)
     def test_delete_child_chunk_wrong_segment(
         self,
-        mock_db,
+        session_factory,
         mock_account_fn,
         mock_doc_svc,
         mock_seg_svc,
@@ -2119,7 +2152,7 @@ class TestDatasetChildChunkApiDelete:
     ):
         """Test 404 when child chunk does not belong to the segment."""
         mock_account_fn.return_value = (Mock(), mock_tenant.id)
-        mock_db.session.scalar.return_value = mock_dataset
+        session_factory.session.scalar.return_value = mock_dataset
         mock_doc_svc.get_document.return_value = _document_for_dataset(mock_dataset)
 
         segment_id = str(uuid.uuid4())
@@ -2135,9 +2168,11 @@ class TestDatasetChildChunkApiDelete:
             method="DELETE",
         ):
             api = DatasetChildChunkApi()
+            delete = inspect.unwrap(api.delete)
             with pytest.raises(NotFound):
-                self._call_delete(
+                delete(
                     api,
+                    session_factory.session,
                     tenant_id=mock_tenant.id,
                     dataset_id=mock_dataset.id,
                     document_id="doc-id",

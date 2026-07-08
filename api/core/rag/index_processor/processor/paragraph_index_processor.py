@@ -1,13 +1,36 @@
 """Paragraph index processor."""
 
-from services.summary_index_service import SummaryIndexService
-from services.account_service import AccountService
-from models.dataset import Document as DatasetDocument
-from models.dataset import Dataset, DatasetProcessRule, DocumentSegment, SegmentAttachmentBinding
-from models.account import Account
-from models import UploadFile
-from libs import helper
-from graphon.model_runtime.entities.model_entities import ModelFeature, ModelType
+import logging
+import re
+import uuid
+from typing import Any, TypedDict, cast, override
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from core.app.file_access import DatabaseFileAccessController
+from core.app.llm import deduct_llm_quota
+from core.entities.knowledge_entities import PreviewDetail
+from core.llm_generator.prompts import DEFAULT_GENERATOR_SUMMARY_PROMPT
+from core.model_manager import ModelInstance
+from core.plugin.impl.model_runtime_factory import create_plugin_provider_manager
+from core.rag.cleaner.clean_processor import CleanProcessor
+from core.rag.datasource.keyword.keyword_factory import Keyword
+from core.rag.datasource.vdb.vector_factory import Vector
+from core.rag.docstore.dataset_docstore import DatasetDocumentStore
+from core.rag.entities import Rule
+from core.rag.extractor.entity.extract_setting import ExtractSetting
+from core.rag.extractor.extract_processor import ExtractProcessor
+from core.rag.index_processor.constant.doc_type import DocType
+from core.rag.index_processor.constant.index_type import IndexStructureType, IndexTechniqueType
+from core.rag.index_processor.index_processor_base import BaseIndexProcessor, SummaryIndexSettingDict
+from core.rag.models.document import AttachmentDocument, Document, MultimodalGeneralStructureChunk
+from core.tools.utils.text_processing_utils import remove_leading_symbols
+from core.workflow.file_reference import build_file_reference
+from extensions.ext_database import db
+from factories.file_factory import build_from_mapping
+from graphon.file import File, FileTransferMethod, FileType, file_manager
+from graphon.model_runtime.entities.llm_entities import LLMResult, LLMUsage
 from graphon.model_runtime.entities.message_entities import (
     ImagePromptMessageContent,
     PromptMessage,
@@ -15,38 +38,14 @@ from graphon.model_runtime.entities.message_entities import (
     TextPromptMessageContent,
     UserPromptMessage,
 )
-from graphon.model_runtime.entities.llm_entities import LLMResult, LLMUsage
-from graphon.file import File, FileTransferMethod, FileType, file_manager
-from factories.file_factory import build_from_mapping
-from extensions.ext_database import db
-from core.workflow.file_reference import build_file_reference
-from core.tools.utils.text_processing_utils import remove_leading_symbols
-from core.rag.models.document import AttachmentDocument, Document, MultimodalGeneralStructureChunk
-from core.rag.index_processor.index_processor_base import BaseIndexProcessor, SummaryIndexSettingDict
-from core.rag.index_processor.constant.index_type import IndexStructureType, IndexTechniqueType
-from core.rag.index_processor.constant.doc_type import DocType
-from core.rag.extractor.extract_processor import ExtractProcessor
-from core.rag.extractor.entity.extract_setting import ExtractSetting
-from core.rag.entities import Rule
-from core.rag.docstore.dataset_docstore import DatasetDocumentStore
-from core.rag.datasource.vdb.vector_factory import Vector
-from core.rag.datasource.keyword.keyword_factory import Keyword
-from core.rag.cleaner.clean_processor import CleanProcessor
-from core.plugin.impl.model_runtime_factory import create_plugin_provider_manager
-from core.model_manager import ModelInstance
-from core.llm_generator.prompts import DEFAULT_GENERATOR_SUMMARY_PROMPT
-from core.entities.knowledge_entities import PreviewDetail
-from core.app.llm import deduct_llm_quota
-from core.app.file_access import DatabaseFileAccessController
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
-import logging
-import re
-import uuid
-from typing import Any, TypedDict, cast, override
-
-from sqlalchemy.orm import scoped_session
+from graphon.model_runtime.entities.model_entities import ModelFeature, ModelType
+from libs import helper
+from models import UploadFile
+from models.account import Account
+from models.dataset import Dataset, DatasetProcessRule, DocumentSegment, SegmentAttachmentBinding
+from models.dataset import Document as DatasetDocument
+from services.account_service import AccountService
+from services.summary_index_service import SummaryIndexService
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +72,9 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
         return text_docs
 
     @override
-    def transform(self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs) -> list[Document]:
+    def transform(
+        self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs
+    ) -> list[Document]:
         process_rule = kwargs.get("process_rule")
         if not process_rule:
             raise ValueError("No process rule found.")
@@ -130,6 +131,8 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
         documents: list[Document],
         multimodal_documents: list[AttachmentDocument] | None = None,
         with_keywords: bool = True,
+        *,
+        session: Session,
         **kwargs,
     ) -> None:
         if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
@@ -142,12 +145,14 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
             keywords_list = kwargs.get("keywords_list")
             keyword = Keyword(dataset)
             if keywords_list and len(keywords_list) > 0:
-                keyword.add_texts(documents, keywords_list=keywords_list)
+                keyword.add_texts(session, documents, keywords_list=keywords_list)
             else:
-                keyword.add_texts(documents)
+                keyword.add_texts(session, documents)
 
     @override
-    def clean(self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs) -> None:
+    def clean(
+        self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs
+    ) -> None:
         # Note: Summary indexes are now disabled (not deleted) when segments are disabled.
         # This method is called for actual deletion scenarios (e.g., when segment is deleted).
         # For disable operations, disable_summaries_for_segments is called directly in the task.
@@ -179,7 +184,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
         if with_keywords:
             keyword = Keyword(dataset)
             if node_ids:
-                keyword.delete_by_ids(node_ids)
+                keyword.delete_by_ids(session, node_ids)
             else:
                 keyword.delete()
 
@@ -239,7 +244,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
             # save node to document segment
             doc_store = DatasetDocumentStore(dataset=dataset, user_id=document.created_by, document_id=document.id)
             # add document segments
-            doc_store.add_documents(docs=documents, save_child=False)
+            doc_store.add_documents(docs=documents, save_child=False, session=session)
             if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
                 vector = Vector(dataset)
                 vector.create(documents)
@@ -247,7 +252,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                     vector.create_multimodal(all_multimodal_documents)
             elif dataset.indexing_technique == IndexTechniqueType.ECONOMY:
                 keyword = Keyword(dataset)
-                keyword.add_texts(documents)
+                keyword.add_texts(session, documents)
 
     @override
     def format_preview(self, chunks: Any) -> ParagraphFormatPreviewDict:
@@ -475,7 +480,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
         return summary_content, usage
 
     @staticmethod
-    def _extract_images_from_text(tenant_id: str, text: str, session: scoped_session) -> list[File]:
+    def _extract_images_from_text(tenant_id: str, text: str, session: Session) -> list[File]:
         """
         Extract images from markdown text and convert them to File objects.
 
@@ -556,7 +561,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
 
     @staticmethod
     def _extract_images_from_segment_attachments(
-        tenant_id: str, segment_id: str, session: scoped_session
+        tenant_id: str, segment_id: str, session: Session
     ) -> list[File]:
         """
         Extract images from SegmentAttachmentBinding table (preferred method).

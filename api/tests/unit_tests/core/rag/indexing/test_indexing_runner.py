@@ -260,12 +260,11 @@ class TestIndexingRunnerExtract:
     def mock_dependencies(self):
         """Mock all external dependencies for extract tests."""
         with (
-            patch("core.indexing_runner.db") as mock_db,
             patch("core.indexing_runner.IndexProcessorFactory") as mock_factory,
             patch("core.indexing_runner.storage") as mock_storage,
         ):
             yield {
-                "db": mock_db,
+                "session": MagicMock(),
                 "factory": mock_factory,
                 "storage": mock_storage,
             }
@@ -331,7 +330,9 @@ class TestIndexingRunnerExtract:
             with patch("core.indexing_runner.select"):
                 with patch("core.indexing_runner.ExtractSetting"):
                     # Act: Call the extract method
-                    result = runner._extract(mock_processor, sample_dataset_document, sample_process_rule)
+                    result = runner._extract(
+                        mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
+                    )
 
         # Assert: Verify the extraction results
         assert len(result) == 2, "Should extract 2 documents from the PDF"
@@ -364,7 +365,9 @@ class TestIndexingRunnerExtract:
         # Mock update_document_index_status to avoid database calls
         with patch.object(runner, "_update_document_index_status"):
             # Act
-            result = runner._extract(mock_processor, sample_dataset_document, sample_process_rule)
+            result = runner._extract(
+                mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
+            )
 
         # Assert
         assert len(result) == 1
@@ -395,7 +398,9 @@ class TestIndexingRunnerExtract:
         # Mock update_document_index_status to avoid database calls
         with patch.object(runner, "_update_document_index_status"):
             # Act
-            result = runner._extract(mock_processor, sample_dataset_document, sample_process_rule)
+            result = runner._extract(
+                mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
+            )
 
         # Assert
         assert len(result) == 1
@@ -413,7 +418,9 @@ class TestIndexingRunnerExtract:
 
         # Act & Assert
         with pytest.raises(ValueError, match="no upload file found"):
-            runner._extract(mock_processor, sample_dataset_document, sample_process_rule)
+            runner._extract(
+                mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
+            )
 
     def test_extract_unsupported_data_source(self, mock_dependencies, sample_dataset_document, sample_process_rule):
         """Test extraction returns empty list for unsupported data sources."""
@@ -424,7 +431,9 @@ class TestIndexingRunnerExtract:
         mock_processor = MagicMock()
 
         # Act
-        result = runner._extract(mock_processor, sample_dataset_document, sample_process_rule)
+        result = runner._extract(
+            mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
+        )
 
         # Assert
         assert result == []
@@ -445,11 +454,10 @@ class TestIndexingRunnerTransform:
     def mock_dependencies(self):
         """Mock all external dependencies for transform tests."""
         with (
-            patch("core.indexing_runner.db") as mock_db,
             patch("core.indexing_runner.ModelManager.for_tenant") as mock_model_manager,
         ):
             yield {
-                "db": mock_db,
+                "session": MagicMock(),
                 "model_manager": mock_model_manager,
             }
 
@@ -505,7 +513,9 @@ class TestIndexingRunnerTransform:
         }
 
         # Act
-        result = runner._transform(mock_processor, sample_dataset, sample_text_docs, "English", process_rule)
+        result = runner._transform(
+            mock_dependencies["session"], mock_processor, sample_dataset, sample_text_docs, "English", process_rule
+        )
 
         # Assert
         assert len(result) == 2
@@ -538,7 +548,9 @@ class TestIndexingRunnerTransform:
         process_rule = {"mode": "automatic", "rules": {}}
 
         # Act
-        result = runner._transform(mock_processor, sample_dataset, sample_text_docs, "English", process_rule)
+        result = runner._transform(
+            mock_dependencies["session"], mock_processor, sample_dataset, sample_text_docs, "English", process_rule
+        )
 
         # Assert
         assert len(result) == 1
@@ -562,7 +574,9 @@ class TestIndexingRunnerTransform:
         }
 
         # Act
-        result = runner._transform(mock_processor, sample_dataset, sample_text_docs, "Chinese", process_rule)
+        result = runner._transform(
+            mock_dependencies["session"], mock_processor, sample_dataset, sample_text_docs, "Chinese", process_rule
+        )
 
         # Assert
         assert len(result) == 1
@@ -589,7 +603,6 @@ class TestIndexingRunnerLoad:
     def mock_dependencies(self):
         """Mock all external dependencies for load tests."""
         with (
-            patch("core.indexing_runner.db") as mock_db,
             patch("core.indexing_runner.ModelManager.for_tenant") as mock_model_manager,
             patch("core.indexing_runner.current_app") as mock_app,
             patch("core.indexing_runner.threading.Thread") as mock_thread,
@@ -597,7 +610,7 @@ class TestIndexingRunnerLoad:
         ):
             mock_app._get_current_object = Mock(return_value=Mock())
             yield {
-                "db": mock_db,
+                "session": MagicMock(),
                 "model_manager": mock_model_manager,
                 "app": mock_app,
                 "thread": mock_thread,
@@ -667,7 +680,13 @@ class TestIndexingRunnerLoad:
         # Mock update_document_index_status to avoid database calls
         with patch.object(runner, "_update_document_index_status"):
             # Act
-            runner._load(mock_processor, sample_dataset, sample_dataset_document, sample_documents)
+            runner._load(
+                mock_dependencies["session"],
+                mock_processor,
+                sample_dataset,
+                sample_dataset_document,
+                sample_documents,
+            )
 
         # Assert
         model_manager.get_model_instance.assert_called_once()
@@ -692,7 +711,13 @@ class TestIndexingRunnerLoad:
         # Mock update_document_index_status to avoid database calls
         with patch.object(runner, "_update_document_index_status"):
             # Act
-            runner._load(mock_processor, sample_dataset, sample_dataset_document, sample_documents)
+            runner._load(
+                mock_dependencies["session"],
+                mock_processor,
+                sample_dataset,
+                sample_dataset_document,
+                sample_documents,
+            )
 
         # Assert
         # Verify keyword thread was created and joined
@@ -737,7 +762,13 @@ class TestIndexingRunnerLoad:
         # Mock update_document_index_status to avoid database calls
         with patch.object(runner, "_update_document_index_status"):
             # Act
-            runner._load(mock_processor, sample_dataset, sample_dataset_document, sample_documents)
+            runner._load(
+                mock_dependencies["session"],
+                mock_processor,
+                sample_dataset,
+                sample_dataset_document,
+                sample_documents,
+            )
 
         # Assert
         # Verify no keyword thread for parent-child index
@@ -759,14 +790,13 @@ class TestIndexingRunnerRun:
     def mock_dependencies(self):
         """Mock all external dependencies for run tests."""
         with (
-            patch("core.indexing_runner.db") as mock_db,
             patch("core.indexing_runner.IndexProcessorFactory") as mock_factory,
             patch("core.indexing_runner.ModelManager.for_tenant") as mock_model_manager,
             patch("core.indexing_runner.storage") as mock_storage,
             patch("core.indexing_runner.threading.Thread") as mock_thread,
         ):
             yield {
-                "db": mock_db,
+                "session": MagicMock(),
                 "factory": mock_factory,
                 "model_manager": mock_model_manager,
                 "storage": mock_storage,
@@ -806,11 +836,11 @@ class TestIndexingRunnerRun:
         mock_current_user.set_tenant_id = MagicMock()
 
         get_dispatch = {"Document": doc, "Dataset": mock_dataset, "Account": mock_current_user}
-        mock_dependencies["db"].session.get.side_effect = lambda model, id: get_dispatch.get(model.__name__)
+        mock_dependencies["session"].get.side_effect = lambda model, id: get_dispatch.get(model.__name__)
 
         mock_process_rule = Mock(spec=DatasetProcessRule)
         mock_process_rule.to_dict.return_value = {"mode": "automatic", "rules": {}}
-        mock_dependencies["db"].session.scalar.return_value = mock_process_rule
+        mock_dependencies["session"].scalar.return_value = mock_process_rule
 
         # Mock processor
         mock_processor = MagicMock()
@@ -841,7 +871,7 @@ class TestIndexingRunnerRun:
             patch.object(runner, "_load"),
         ):
             # Act
-            runner.run([doc])
+            runner.run(mock_dependencies["session"], [doc])
 
         # Assert - verify the methods were called
         # Since we're mocking the internal methods, we just verify no exceptions were raised
@@ -857,7 +887,7 @@ class TestIndexingRunnerRun:
             patch.object(runner, "_load") as mock_load,
         ):
             # Act
-            runner.run([doc])
+            runner.run(mock_dependencies["session"], [doc])
 
         # Assert - verify the methods were called
         mock_extract.assert_called_once()
@@ -872,7 +902,7 @@ class TestIndexingRunnerRun:
         with patch.object(runner, "_extract", side_effect=DocumentIsPausedError("Document paused")):
             # Act & Assert
             with pytest.raises(DocumentIsPausedError):
-                runner.run([doc])
+                runner.run(mock_dependencies["session"], [doc])
 
     def test_run_handles_provider_token_error(self, mock_dependencies, sample_dataset_documents):
         """Test run handles ProviderTokenNotInitError and updates document status."""
@@ -885,22 +915,23 @@ class TestIndexingRunnerRun:
         mock_dataset.tenant_id = doc.tenant_id
 
         get_dispatch = {"Document": doc, "Dataset": mock_dataset}
-        mock_dependencies["db"].session.get.side_effect = lambda model, id: get_dispatch.get(model.__name__)
+        mock_dependencies["session"].get.side_effect = lambda model, id: get_dispatch.get(model.__name__)
 
         mock_process_rule = Mock(spec=DatasetProcessRule)
         mock_process_rule.to_dict.return_value = {"mode": "automatic", "rules": {}}
-        mock_dependencies["db"].session.scalar.return_value = mock_process_rule
+        mock_dependencies["session"].scalar.return_value = mock_process_rule
 
         mock_processor = MagicMock()
         mock_dependencies["factory"].return_value.init_index_processor.return_value = mock_processor
         mock_processor.extract.side_effect = ProviderTokenNotInitError("Token not initialized")
 
         # Act
-        runner.run([doc])
+        with patch.object(runner, "_extract", side_effect=ProviderTokenNotInitError("Token not initialized")):
+            runner.run(mock_dependencies["session"], [doc])
 
         # Assert
         # Verify document status was updated to error
-        assert mock_dependencies["db"].session.commit.called
+        assert mock_dependencies["session"].flush.called
 
     def test_run_handles_object_deleted_error(self, mock_dependencies, sample_dataset_documents):
         """Test run handles ObjectDeletedError gracefully."""
@@ -913,11 +944,11 @@ class TestIndexingRunnerRun:
         mock_dataset.tenant_id = doc.tenant_id
 
         get_dispatch = {"Document": doc, "Dataset": mock_dataset}
-        mock_dependencies["db"].session.get.side_effect = lambda model, id: get_dispatch.get(model.__name__)
+        mock_dependencies["session"].get.side_effect = lambda model, id: get_dispatch.get(model.__name__)
 
         mock_process_rule = Mock(spec=DatasetProcessRule)
         mock_process_rule.to_dict.return_value = {"mode": "automatic", "rules": {}}
-        mock_dependencies["db"].session.scalar.return_value = mock_process_rule
+        mock_dependencies["session"].scalar.return_value = mock_process_rule
 
         mock_processor = MagicMock()
         mock_dependencies["factory"].return_value.init_index_processor.return_value = mock_processor
@@ -925,7 +956,7 @@ class TestIndexingRunnerRun:
         # Mock _extract to raise ObjectDeletedError
         with patch.object(runner, "_extract", side_effect=ObjectDeletedError(state=None, msg="Object deleted")):
             # Act
-            runner.run([doc])
+            runner.run(mock_dependencies["session"], [doc])
 
         # Assert - should not raise, just log warning
         # No exception should be raised
@@ -951,11 +982,11 @@ class TestIndexingRunnerRun:
                 return doc_map.get(id)
             return model_dispatch.get(name)
 
-        mock_dependencies["db"].session.get.side_effect = get_side_effect
+        mock_dependencies["session"].get.side_effect = get_side_effect
 
         mock_process_rule = Mock(spec=DatasetProcessRule)
         mock_process_rule.to_dict.return_value = {"mode": "automatic", "rules": {}}
-        mock_dependencies["db"].session.scalar.return_value = mock_process_rule
+        mock_dependencies["session"].scalar.return_value = mock_process_rule
 
         mock_processor = MagicMock()
         mock_dependencies["factory"].return_value.init_index_processor.return_value = mock_processor
@@ -976,7 +1007,7 @@ class TestIndexingRunnerRun:
             patch.object(runner, "_load"),
         ):
             # Act
-            runner.run(docs)
+            runner.run(mock_dependencies["session"], docs)
 
         # Assert
         # Verify extract was called for each document
@@ -997,11 +1028,10 @@ class TestIndexingRunnerRetryLogic:
     def mock_dependencies(self):
         """Mock all external dependencies."""
         with (
-            patch("core.indexing_runner.db") as mock_db,
             patch("core.indexing_runner.redis_client") as mock_redis,
         ):
             yield {
-                "db": mock_db,
+                "session": MagicMock(),
                 "redis": mock_redis,
             }
 
@@ -1031,39 +1061,40 @@ class TestIndexingRunnerRetryLogic:
         mock_document = Mock(spec=DatasetDocument)
         mock_document.id = document_id
 
-        mock_dependencies["db"].session.scalar.return_value = 0
-        mock_dependencies["db"].session.get.return_value = mock_document
+        mock_dependencies["session"].scalar.return_value = 0
+        mock_dependencies["session"].get.return_value = mock_document
 
         # Act
         IndexingRunner._update_document_index_status(
+            mock_dependencies["session"],
             document_id,
             "completed",
             {"tokens": 100, "completed_at": naive_utc_now()},
         )
 
         # Assert
-        mock_dependencies["db"].session.commit.assert_called()
+        mock_dependencies["session"].flush.assert_called()
 
     def test_update_document_index_status_paused(self, mock_dependencies):
         """Test document status update when document is paused."""
         # Arrange
         document_id = str(uuid.uuid4())
-        mock_dependencies["db"].session.scalar.return_value = 1
+        mock_dependencies["session"].scalar.return_value = 1
 
         # Act & Assert
         with pytest.raises(DocumentIsPausedError):
-            IndexingRunner._update_document_index_status(document_id, "completed")
+            IndexingRunner._update_document_index_status(mock_dependencies["session"], document_id, "completed")
 
     def test_update_document_index_status_deleted(self, mock_dependencies):
         """Test document status update when document is deleted."""
         # Arrange
         document_id = str(uuid.uuid4())
-        mock_dependencies["db"].session.scalar.return_value = 0
-        mock_dependencies["db"].session.get.return_value = None
+        mock_dependencies["session"].scalar.return_value = 0
+        mock_dependencies["session"].get.return_value = None
 
         # Act & Assert
         with pytest.raises(DocumentIsDeletedPausedError):
-            IndexingRunner._update_document_index_status(document_id, "completed")
+            IndexingRunner._update_document_index_status(mock_dependencies["session"], document_id, "completed")
 
 
 class TestIndexingRunnerDocumentCleaning:
@@ -1260,11 +1291,10 @@ class TestIndexingRunnerLoadSegments:
     def mock_dependencies(self):
         """Mock all external dependencies."""
         with (
-            patch("core.indexing_runner.db") as mock_db,
             patch("core.indexing_runner.DatasetDocumentStore") as mock_docstore,
         ):
             yield {
-                "db": mock_db,
+                "session": MagicMock(),
                 "docstore": mock_docstore,
             }
 
@@ -1315,7 +1345,9 @@ class TestIndexingRunnerLoadSegments:
             patch.object(runner, "_update_segments_by_document"),
         ):
             # Act
-            runner._load_segments(sample_dataset, sample_dataset_document, sample_documents)
+            runner._load_segments(
+                mock_dependencies["session"], sample_dataset, sample_dataset_document, sample_documents
+            )
 
         # Assert
         mock_dependencies["docstore"].assert_called_once_with(
@@ -1323,7 +1355,9 @@ class TestIndexingRunnerLoadSegments:
             user_id=sample_dataset_document.created_by,
             document_id=sample_dataset_document.id,
         )
-        mock_docstore_instance.add_documents.assert_called_once_with(docs=sample_documents, save_child=False)
+        mock_docstore_instance.add_documents.assert_called_once_with(
+            docs=sample_documents, save_child=False, session=mock_dependencies["session"]
+        )
 
     def test_load_segments_parent_child_index(
         self, mock_dependencies, sample_dataset, sample_dataset_document, sample_documents
@@ -1351,10 +1385,14 @@ class TestIndexingRunnerLoadSegments:
             patch.object(runner, "_update_segments_by_document"),
         ):
             # Act
-            runner._load_segments(sample_dataset, sample_dataset_document, sample_documents)
+            runner._load_segments(
+                mock_dependencies["session"], sample_dataset, sample_dataset_document, sample_documents
+            )
 
         # Assert
-        mock_docstore_instance.add_documents.assert_called_once_with(docs=sample_documents, save_child=True)
+        mock_docstore_instance.add_documents.assert_called_once_with(
+            docs=sample_documents, save_child=True, session=mock_dependencies["session"]
+        )
 
     def test_load_segments_updates_word_count(
         self, mock_dependencies, sample_dataset, sample_dataset_document, sample_documents
@@ -1374,7 +1412,9 @@ class TestIndexingRunnerLoadSegments:
             patch.object(runner, "_update_segments_by_document"),
         ):
             # Act
-            runner._load_segments(sample_dataset, sample_dataset_document, sample_documents)
+            runner._load_segments(
+                mock_dependencies["session"], sample_dataset, sample_dataset_document, sample_documents
+            )
 
         # Assert
         # Verify word count was calculated correctly and passed to status update
@@ -1396,11 +1436,10 @@ class TestIndexingRunnerEstimate:
     def mock_dependencies(self):
         """Mock all external dependencies."""
         with (
-            patch("core.indexing_runner.db") as mock_db,
             patch("core.indexing_runner.IndexProcessorFactory") as mock_factory,
         ):
             yield {
-                "db": mock_db,
+                "session": MagicMock(),
                 "factory": mock_factory,
             }
 
@@ -1419,6 +1458,7 @@ class TestIndexingRunnerEstimate:
             # Act & Assert
             with pytest.raises(ValueError, match="batch upload limit"):
                 runner.indexing_estimate(
+                    mock_dependencies["session"],
                     tenant_id=tenant_id,
                     extract_settings=extract_settings,
                     tmp_processing_rule={"mode": "automatic", "rules": {}},
@@ -1440,7 +1480,7 @@ class TestIndexingRunnerEstimate:
         mock_processor.transform.return_value = [preview_doc]
 
         image_file = SimpleNamespace(key="image_files/tenant-1/source-file-1/image.png")
-        mock_dependencies["db"].session.scalar.return_value = image_file
+        mock_dependencies["session"].scalar.return_value = image_file
 
         with (
             patch("core.indexing_runner.get_image_upload_file_ids", return_value=["image-1"]),
@@ -1450,6 +1490,7 @@ class TestIndexingRunnerEstimate:
             mock_config.BILLING_ENABLED = False
 
             result = runner.indexing_estimate(
+                mock_dependencies["session"],
                 tenant_id=tenant_id,
                 extract_settings=[MagicMock()],
                 tmp_processing_rule={"mode": "automatic", "rules": {}},
@@ -1458,8 +1499,8 @@ class TestIndexingRunnerEstimate:
 
         assert result.total_segments == 1
         mock_storage.delete.assert_called_once_with(image_file.key)
-        mock_dependencies["db"].session.delete.assert_called_once_with(image_file)
-        mock_dependencies["db"].session.commit.assert_called_once()
+        mock_dependencies["session"].delete.assert_called_once_with(image_file)
+        mock_dependencies["session"].flush.assert_called_once()
 
 
 class TestIndexingRunnerProcessChunk:
@@ -1476,11 +1517,10 @@ class TestIndexingRunnerProcessChunk:
     def mock_dependencies(self):
         """Mock all external dependencies."""
         with (
-            patch("core.indexing_runner.db") as mock_db,
             patch("core.indexing_runner.redis_client") as mock_redis,
         ):
             yield {
-                "db": mock_db,
+                "session": MagicMock(),
                 "redis": mock_redis,
             }
 
@@ -1517,7 +1557,11 @@ class TestIndexingRunnerProcessChunk:
         mock_dependencies["redis"].get.return_value = None
 
         # Mock database update for segment status
-        mock_dependencies["db"].session.execute.return_value = None
+        mock_dependencies["session"].execute.return_value = None
+        mock_dependencies["session"].get.side_effect = lambda model, _id: {
+            Dataset: mock_dataset,
+            DatasetDocument: mock_dataset_document,
+        }.get(model)
 
         # Create a proper context manager mock
         mock_context = MagicMock()
@@ -1525,15 +1569,25 @@ class TestIndexingRunnerProcessChunk:
         mock_context.__exit__ = MagicMock(return_value=None)
         mock_flask_app.app_context.return_value = mock_context
 
-        # Act - the method creates its own app_context
-        tokens = runner._process_chunk(
-            mock_flask_app,
-            mock_processor,
-            chunk_documents,
-            mock_dataset,
-            mock_dataset_document,
-            mock_embedding_instance,
-        )
+        session_context = MagicMock()
+        session_context.__enter__.return_value = mock_dependencies["session"]
+        session_context.__exit__.return_value = None
+
+        with (
+            patch("core.indexing_runner.session_factory.create_session", return_value=session_context),
+            patch("core.indexing_runner.IndexProcessorFactory") as mock_factory,
+        ):
+            mock_factory.return_value.init_index_processor.return_value = mock_processor
+
+            # Act - the method creates its own app_context and session
+            tokens = runner._process_chunk(
+                mock_flask_app,
+                IndexStructureType.PARAGRAPH_INDEX,
+                chunk_documents,
+                mock_dataset.id,
+                mock_dataset_document.id,
+                mock_embedding_instance,
+            )
 
         # Assert
         assert tokens == 150
@@ -1555,6 +1609,10 @@ class TestIndexingRunnerProcessChunk:
 
         # Mock Redis to return paused status
         mock_dependencies["redis"].get.return_value = "1"
+        mock_dependencies["session"].get.side_effect = lambda model, _id: {
+            Dataset: mock_dataset,
+            DatasetDocument: mock_dataset_document,
+        }.get(model)
 
         # Create a proper context manager mock
         mock_context = MagicMock()
@@ -1562,13 +1620,18 @@ class TestIndexingRunnerProcessChunk:
         mock_context.__exit__ = MagicMock(return_value=None)
         mock_flask_app.app_context.return_value = mock_context
 
-        # Act & Assert - the method creates its own app_context
-        with pytest.raises(DocumentIsPausedError):
-            runner._process_chunk(
-                mock_flask_app,
-                mock_processor,
-                chunk_documents,
-                mock_dataset,
-                mock_dataset_document,
-                mock_embedding_instance,
-            )
+        session_context = MagicMock()
+        session_context.__enter__.return_value = mock_dependencies["session"]
+        session_context.__exit__.return_value = None
+
+        with patch("core.indexing_runner.session_factory.create_session", return_value=session_context):
+            # Act & Assert - the method creates its own app_context and session
+            with pytest.raises(DocumentIsPausedError):
+                runner._process_chunk(
+                    mock_flask_app,
+                    IndexStructureType.PARAGRAPH_INDEX,
+                    chunk_documents,
+                    mock_dataset.id,
+                    mock_dataset_document.id,
+                    mock_embedding_instance,
+                )

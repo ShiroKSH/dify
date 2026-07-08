@@ -10,7 +10,6 @@ import pandas as pd
 from flask import Flask, current_app
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-
 from werkzeug.datastructures import FileStorage
 
 from core.entities.knowledge_entities import PreviewDetail
@@ -52,7 +51,9 @@ class QAIndexProcessor(BaseIndexProcessor):
         return text_docs
 
     @override
-    def transform(self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs) -> list[Document]:
+    def transform(
+        self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs
+    ) -> list[Document]:
         preview = kwargs.get("preview")
         process_rule = kwargs.get("process_rule")
         if not process_rule:
@@ -146,6 +147,8 @@ class QAIndexProcessor(BaseIndexProcessor):
         documents: list[Document],
         multimodal_documents: list[AttachmentDocument] | None = None,
         with_keywords: bool = True,
+        *,
+        session: Session,
         **kwargs,
     ) -> None:
         if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
@@ -155,7 +158,9 @@ class QAIndexProcessor(BaseIndexProcessor):
                 vector.create_multimodal(multimodal_documents)
 
     @override
-    def clean(self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs) -> None:
+    def clean(
+        self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs
+    ) -> None:
         # Note: Summary indexes are now disabled (not deleted) when segments are disabled.
         # This method is called for actual deletion scenarios (e.g., when segment is deleted).
         # For disable operations, disable_summaries_for_segments is called directly in the task.
@@ -201,7 +206,7 @@ class QAIndexProcessor(BaseIndexProcessor):
         if documents:
             # save node to document segment
             doc_store = DatasetDocumentStore(dataset=dataset, user_id=document.created_by, document_id=document.id)
-            doc_store.add_documents(docs=documents, save_child=False)
+            doc_store.add_documents(docs=documents, save_child=False, session=session)
             if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
                 vector = Vector(dataset)
                 vector.create(documents)

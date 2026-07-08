@@ -331,6 +331,7 @@ class TestGenerateWorker:
         prompt_file_mappings=(),
     ):
         generator._generate_worker(
+            session=mocker.MagicMock(),
             flask_app=mocker.MagicMock(),
             context=mocker.MagicMock(),
             application_generate_entity=mocker.MagicMock(

@@ -1,6 +1,6 @@
 import time
 import uuid
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from pytest_mock import MockerFixture
@@ -564,7 +564,9 @@ class TestKnowledgeIndexNode:
         )
 
         # Act
+        session = MagicMock()
         result = node._invoke_knowledge_index(
+            session=session,
             dataset_id=dataset_id,
             document_id=document_id,
             original_document_id=original_document_id,
@@ -651,7 +653,9 @@ class TestInvokeKnowledgeIndex:
         )
 
         # Act
+        session = MagicMock()
         result = node._invoke_knowledge_index(
+            session=session,
             dataset_id=dataset_id,
             document_id=document_id,
             original_document_id=original_document_id,
@@ -666,6 +670,6 @@ class TestInvokeKnowledgeIndex:
             dataset_id, document_id, False, summary_setting
         )
         mock_index_processor.index_and_clean.assert_called_once_with(
-            dataset_id, document_id, original_document_id, chunks, batch, summary_setting
+            session, dataset_id, document_id, original_document_id, chunks, batch, summary_setting
         )
         assert result == {"status": "indexed"}

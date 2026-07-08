@@ -1,5 +1,5 @@
 import inspect
-from unittest.mock import MagicMock, PropertyMock, patch
+from unittest.mock import ANY, MagicMock, PropertyMock, patch
 
 import pytest
 from flask import Flask
@@ -54,12 +54,12 @@ class TestExternalApiTemplateListApi:
                 return_value=([api_item], 1),
             ) as get_external_knowledge_apis,
         ):
-            resp, status = method(api, "tenant-1")
+            resp, status = method(api, MagicMock(), "tenant-1")
 
         assert status == 200
         assert resp["total"] == 1
         assert resp["data"][0]["id"] == "1"
-        get_external_knowledge_apis.assert_called_once_with(1, 20, "tenant-1", None)
+        get_external_knowledge_apis.assert_called_once_with(ANY, 1, 20, "tenant-1", None)
 
     def test_post_forbidden(self, app: Flask, current_user: Account):
         current_user.role = TenantAccountRole.NORMAL
@@ -308,12 +308,12 @@ class TestExternalApiTemplateListApiAdvanced:
                 return_value=(templates, 25),
             ) as get_external_knowledge_apis,
         ):
-            resp, status = method(api, "tenant-1")
+            resp, status = method(api, MagicMock(), "tenant-1")
 
         assert status == 200
         assert resp["total"] == 25
         assert len(resp["data"]) == 3
-        get_external_knowledge_apis.assert_called_once_with(1, 20, "tenant-1", None)
+        get_external_knowledge_apis.assert_called_once_with(ANY, 1, 20, "tenant-1", None)
 
 
 class TestExternalDatasetCreateApiAdvanced:

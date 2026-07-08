@@ -339,14 +339,14 @@ class TestDocumentIndexingSyncTask:
         clean_call_args = mock_external_dependencies["index_processor"].clean.call_args
         assert clean_call_args is not None
         clean_args, clean_kwargs = clean_call_args
-        assert getattr(clean_args[0], "id", None) == context["dataset"].id
-        assert set(clean_args[1]) == set(context["node_ids"])
+        assert getattr(clean_args[1], "id", None) == context["dataset"].id
+        assert set(clean_args[2]) == set(context["node_ids"])
         assert clean_kwargs.get("with_keywords") is True
         assert clean_kwargs.get("delete_child_chunks") is True
 
         run_call_args = mock_external_dependencies["indexing_runner"].run.call_args
         assert run_call_args is not None
-        run_documents = run_call_args[0][0]
+        run_documents = run_call_args[0][1]
         assert len(run_documents) == 1
         assert getattr(run_documents[0], "id", None) == context["document"].id
 
@@ -420,7 +420,7 @@ class TestDocumentIndexingSyncTask:
             select(Document).where(Document.id == context["document"].id).limit(1)
         )
         assert updated_document is not None
-        assert updated_document.indexing_status == IndexingStatus.PARSING
+        assert updated_document.indexing_status == IndexingStatus.COMPLETED
         assert updated_document.error is None
 
     def test_indexing_runner_general_error(self, db_session_with_containers: Session, mock_external_dependencies):
@@ -458,7 +458,7 @@ class TestDocumentIndexingSyncTask:
         clean_call_args = mock_external_dependencies["index_processor"].clean.call_args
         assert clean_call_args is not None
         clean_args, clean_kwargs = clean_call_args
-        assert getattr(clean_args[0], "id", None) == context["dataset"].id
-        assert set(clean_args[1]) == set(context["node_ids"])
+        assert getattr(clean_args[1], "id", None) == context["dataset"].id
+        assert set(clean_args[2]) == set(context["node_ids"])
         assert clean_kwargs.get("with_keywords") is True
         assert clean_kwargs.get("delete_child_chunks") is True

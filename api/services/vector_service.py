@@ -12,7 +12,6 @@ from core.rag.index_processor.constant.index_type import IndexStructureType, Ind
 from core.rag.index_processor.index_processor_base import BaseIndexProcessor
 from core.rag.index_processor.index_processor_factory import IndexProcessorFactory
 from core.rag.models.document import AttachmentDocument, Document
-from extensions.ext_database import db
 from graphon.model_runtime.entities.model_entities import ModelType
 from models import UploadFile
 from models.dataset import ChildChunk, Dataset, DatasetProcessRule, DocumentSegment, SegmentAttachmentBinding
@@ -25,7 +24,12 @@ logger = logging.getLogger(__name__)
 class VectorService:
     @classmethod
     def create_segments_vector(
-            cls, session: Session, keywords_list: list[list[str]] | None, segments: list[DocumentSegment], dataset: Dataset, doc_form: str
+        cls,
+        session: Session,
+        keywords_list: list[list[str]] | None,
+        segments: list[DocumentSegment],
+        dataset: Dataset,
+        doc_form: str,
     ):
         documents: list[Document] = []
         multimodal_documents: list[AttachmentDocument] = []
@@ -64,8 +68,7 @@ class VectorService:
                 else:
                     raise ValueError("The knowledge base index technique is not high quality!")
                 cls.generate_child_chunks(
-                    session,
-                    segment, dataset_document, dataset, embedding_model_instance, processing_rule, False
+                    session, segment, dataset_document, dataset, embedding_model_instance, processing_rule, False
                 )
             else:
                 rag_document = Document(
@@ -95,12 +98,16 @@ class VectorService:
         index_processor: BaseIndexProcessor = IndexProcessorFactory(doc_form).init_index_processor()
 
         if len(documents) > 0:
-            index_processor.load(dataset, documents, None, with_keywords=True, keywords_list=keywords_list)
+            index_processor.load(
+                dataset, documents, None, with_keywords=True, keywords_list=keywords_list, session=session
+            )
         if len(multimodal_documents) > 0:
-            index_processor.load(dataset, [], multimodal_documents, with_keywords=False)
+            index_processor.load(dataset, [], multimodal_documents, with_keywords=False, session=session)
 
     @classmethod
-    def update_segment_vector(cls, keywords: list[str] | None, segment: DocumentSegment, dataset: Dataset):
+    def update_segment_vector(
+        cls, session: Session, keywords: list[str] | None, segment: DocumentSegment, dataset: Dataset
+    ):
         # update segment index task
 
         # format new index
@@ -122,13 +129,13 @@ class VectorService:
         else:
             # update keyword index
             keyword = Keyword(dataset)
-            keyword.delete_by_ids([segment.index_node_id])
+            keyword.delete_by_ids(session, [segment.index_node_id])
 
             # save keyword index
             if keywords and len(keywords) > 0:
-                keyword.add_texts([document], keywords_list=[keywords])
+                keyword.add_texts(session, [document], keywords_list=[keywords])
             else:
-                keyword.add_texts([document])
+                keyword.add_texts(session, [document])
 
     @classmethod
     def generate_child_chunks(
@@ -145,8 +152,9 @@ class VectorService:
         assert segment.index_node_id
         if regenerate:
             # delete child chunks
-            index_processor.clean(session, dataset, [segment.index_node_id],
-                                  with_keywords=True, delete_child_chunks=True)
+            index_processor.clean(
+                session, dataset, [segment.index_node_id], with_keywords=True, delete_child_chunks=True
+            )
 
         # generate child chunks
         document = Document(
@@ -173,7 +181,7 @@ class VectorService:
         )
         # save child chunks
         if documents and documents[0].children:
-            index_processor.load(dataset, documents)
+            index_processor.load(dataset, documents, session=session)
 
             for position, child_chunk in enumerate(documents[0].children, start=1):
                 child_segment = ChildChunk(
@@ -260,7 +268,9 @@ class VectorService:
         vector.delete_by_ids([child_chunk.index_node_id])
 
     @classmethod
-    def update_multimodel_vector(cls, session: Session, segment: DocumentSegment, attachment_ids: list[str], dataset: Dataset):
+    def update_multimodel_vector(
+        cls, session: Session, segment: DocumentSegment, attachment_ids: list[str], dataset: Dataset
+    ):
         if dataset.indexing_technique != IndexTechniqueType.HIGH_QUALITY:
             return
 
@@ -279,9 +289,7 @@ class VectorService:
                     vector.delete_by_ids(old_attachment_ids)
 
             # Delete existing segment attachment bindings in one operation
-            session.execute(
-                delete(SegmentAttachmentBinding).where(SegmentAttachmentBinding.segment_id == segment.id)
-            )
+            session.execute(delete(SegmentAttachmentBinding).where(SegmentAttachmentBinding.segment_id == segment.id))
 
             if not attachment_ids:
                 session.flush()
@@ -334,16 +342,15 @@ class VectorService:
 
             # Bulk insert all bindings at once
             if bindings:
-                db.session.add_all(bindings)
+                session.add_all(bindings)
 
             # Add documents to vector store if any
             if documents and dataset.is_multimodal:
                 vector.create_multimodal(documents)
 
-            # Single commit for all operations
-            db.session.commit()
+            session.flush()
 
         except Exception:
             logger.exception("Failed to update multimodal vector for segment %s", segment.id)
-            db.session.rollback()
+            session.rollback()
             raise

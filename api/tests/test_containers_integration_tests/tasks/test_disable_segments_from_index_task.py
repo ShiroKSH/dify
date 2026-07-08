@@ -293,8 +293,8 @@ class TestDisableSegmentsFromIndexTask:
 
                 # Verify the call arguments (checking by attributes rather than object identity)
                 call_args = mock_processor.clean.call_args
-                assert call_args[0][0].id == dataset.id  # First argument should be the dataset
-                assert sorted(call_args[0][1]) == sorted(
+                assert call_args[0][1].id == dataset.id  # First argument should be the dataset
+                assert sorted(call_args[0][2]) == sorted(
                     [segment.index_node_id for segment in segments]
                 )  # Compare sorted lists to handle any order while preserving duplicates
                 assert call_args[1]["with_keywords"] is True
@@ -721,8 +721,8 @@ class TestDisableSegmentsFromIndexTask:
 
                 # Verify the call arguments
                 call_args = mock_processor.clean.call_args
-                assert call_args[0][0].id == dataset.id  # First argument should be the dataset
-                assert sorted(call_args[0][1]) == sorted(
+                assert call_args[0][1].id == dataset.id  # First argument should be the dataset
+                assert sorted(call_args[0][2]) == sorted(
                     expected_node_ids
                 )  # Compare sorted lists to handle any order while preserving duplicates
                 assert call_args[1]["with_keywords"] is True

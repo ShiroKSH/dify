@@ -15,8 +15,9 @@ Focus on:
 - API endpoint business logic and error handling
 """
 
+import inspect
 import uuid
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 import pytest
 from flask import Flask
@@ -599,6 +600,8 @@ class TestDocumentApiGet:
 
         mock_doc_svc.get_document.return_value = mock_doc_detail
         mock_dataset_svc.get_process_rules.return_value = []
+        session = MagicMock()
+        session.scalar.return_value = mock_dataset
 
         # Act
         with app.test_request_context(
@@ -607,7 +610,13 @@ class TestDocumentApiGet:
         ):
             api = DocumentApi()
             with patch.object(api, "get_dataset", return_value=mock_dataset):
-                response = api.get(tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id=mock_doc_detail.id)
+                response = api.get.__wrapped__(
+                    api,
+                    session,
+                    tenant_id=mock_tenant.id,
+                    dataset_id=dataset_id,
+                    document_id=mock_doc_detail.id,
+                )
 
         # Assert
         assert response["id"] == mock_doc_detail.id
@@ -625,6 +634,8 @@ class TestDocumentApiGet:
         mock_dataset.id = dataset_id
 
         mock_doc_svc.get_document.return_value = None
+        session = MagicMock()
+        session.scalar.return_value = mock_dataset
 
         # Act & Assert
         with app.test_request_context(
@@ -634,7 +645,13 @@ class TestDocumentApiGet:
             api = DocumentApi()
             with patch.object(api, "get_dataset", return_value=mock_dataset):
                 with pytest.raises(NotFound):
-                    api.get(tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id="nonexistent")
+                    api.get.__wrapped__(
+                        api,
+                        session,
+                        tenant_id=mock_tenant.id,
+                        dataset_id=dataset_id,
+                        document_id="nonexistent",
+                    )
 
     @patch("controllers.service_api.dataset.document.DocumentService")
     def test_get_document_forbidden_wrong_tenant(
@@ -648,6 +665,8 @@ class TestDocumentApiGet:
 
         mock_doc_detail.tenant_id = "different-tenant-id"
         mock_doc_svc.get_document.return_value = mock_doc_detail
+        session = MagicMock()
+        session.scalar.return_value = mock_dataset
 
         # Act & Assert
         with app.test_request_context(
@@ -657,7 +676,13 @@ class TestDocumentApiGet:
             api = DocumentApi()
             with patch.object(api, "get_dataset", return_value=mock_dataset):
                 with pytest.raises(Forbidden):
-                    api.get(tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id=mock_doc_detail.id)
+                    api.get.__wrapped__(
+                        api,
+                        session,
+                        tenant_id=mock_tenant.id,
+                        dataset_id=dataset_id,
+                        document_id=mock_doc_detail.id,
+                    )
 
     @patch("controllers.service_api.dataset.document.DocumentService")
     def test_get_document_metadata_only(
@@ -671,6 +696,8 @@ class TestDocumentApiGet:
         mock_dataset.summary_index_setting = None
 
         mock_doc_svc.get_document.return_value = mock_doc_detail
+        session = MagicMock()
+        session.scalar.return_value = mock_dataset
 
         # Act
         with app.test_request_context(
@@ -679,7 +706,13 @@ class TestDocumentApiGet:
         ):
             api = DocumentApi()
             with patch.object(api, "get_dataset", return_value=mock_dataset):
-                response = api.get(tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id=mock_doc_detail.id)
+                response = api.get.__wrapped__(
+                    api,
+                    session,
+                    tenant_id=mock_tenant.id,
+                    dataset_id=dataset_id,
+                    document_id=mock_doc_detail.id,
+                )
 
         # Assert — metadata='only' returns only id, doc_type, doc_metadata
         assert response["id"] == mock_doc_detail.id
@@ -701,6 +734,8 @@ class TestDocumentApiGet:
 
         mock_doc_svc.get_document.return_value = mock_doc_detail
         mock_dataset_svc.get_process_rules.return_value = []
+        session = MagicMock()
+        session.scalar.return_value = mock_dataset
 
         # Act
         with app.test_request_context(
@@ -709,7 +744,13 @@ class TestDocumentApiGet:
         ):
             api = DocumentApi()
             with patch.object(api, "get_dataset", return_value=mock_dataset):
-                response = api.get(tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id=mock_doc_detail.id)
+                response = api.get.__wrapped__(
+                    api,
+                    session,
+                    tenant_id=mock_tenant.id,
+                    dataset_id=dataset_id,
+                    document_id=mock_doc_detail.id,
+                )
 
         # Assert — metadata='without' omits doc_type / doc_metadata
         assert response["id"] == mock_doc_detail.id
@@ -729,6 +770,8 @@ class TestDocumentApiGet:
         mock_dataset.summary_index_setting = None
 
         mock_doc_svc.get_document.return_value = mock_doc_detail
+        session = MagicMock()
+        session.scalar.return_value = mock_dataset
 
         # Act & Assert
         with app.test_request_context(
@@ -738,7 +781,13 @@ class TestDocumentApiGet:
             api = DocumentApi()
             with patch.object(api, "get_dataset", return_value=mock_dataset):
                 with pytest.raises(InvalidMetadataError):
-                    api.get(tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id=mock_doc_detail.id)
+                    api.get.__wrapped__(
+                        api,
+                        session,
+                        tenant_id=mock_tenant.id,
+                        dataset_id=dataset_id,
+                        document_id=mock_doc_detail.id,
+                    )
 
 
 class TestDocumentApiDelete:
@@ -746,16 +795,9 @@ class TestDocumentApiDelete:
 
     ``delete`` is wrapped by ``@cloud_edition_billing_rate_limit_check`` which
     internally calls ``validate_and_get_api_token``.  To bypass the decorator
-    we call the original function via ``__wrapped__`` (preserved by
-    ``functools.wraps``).  ``delete`` loads the dataset via
-    ``db.session.scalar(select(Dataset)...)``, so we patch ``db`` at the
-    controller module.
+    we call the original function via ``inspect.unwrap`` (preserved by
+    ``functools.wraps``) and pass the test session explicitly.
     """
-
-    @staticmethod
-    def _call_delete(api: DocumentApi, **kwargs):
-        """Call the unwrapped delete to skip billing decorators."""
-        return api.delete.__wrapped__(api, **kwargs)
 
     @patch("controllers.service_api.dataset.document.DocumentService")
     @patch("controllers.service_api.dataset.document.db")
@@ -777,8 +819,13 @@ class TestDocumentApiDelete:
             method="DELETE",
         ):
             api = DocumentApi()
-            response = self._call_delete(
-                api, tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id=mock_document.id
+            delete = inspect.unwrap(api.delete)
+            response = delete(
+                api,
+                mock_db.session,
+                tenant_id=mock_tenant.id,
+                dataset_id=dataset_id,
+                document_id=mock_document.id,
             )
 
         # Assert
@@ -804,8 +851,15 @@ class TestDocumentApiDelete:
             method="DELETE",
         ):
             api = DocumentApi()
+            delete = inspect.unwrap(api.delete)
             with pytest.raises(NotFound):
-                self._call_delete(api, tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id=document_id)
+                delete(
+                    api,
+                    mock_db.session,
+                    tenant_id=mock_tenant.id,
+                    dataset_id=dataset_id,
+                    document_id=document_id,
+                )
 
     @patch("controllers.service_api.dataset.document.DocumentService")
     @patch("controllers.service_api.dataset.document.db")
@@ -826,8 +880,15 @@ class TestDocumentApiDelete:
             method="DELETE",
         ):
             api = DocumentApi()
+            delete = inspect.unwrap(api.delete)
             with pytest.raises(ArchivedDocumentImmutableError):
-                self._call_delete(api, tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id=mock_document.id)
+                delete(
+                    api,
+                    mock_db.session,
+                    tenant_id=mock_tenant.id,
+                    dataset_id=dataset_id,
+                    document_id=mock_document.id,
+                )
 
     @patch("controllers.service_api.dataset.document.DocumentService")
     @patch("controllers.service_api.dataset.document.db")
@@ -844,8 +905,15 @@ class TestDocumentApiDelete:
             method="DELETE",
         ):
             api = DocumentApi()
+            delete = inspect.unwrap(api.delete)
             with pytest.raises(ValueError, match="Dataset does not exist."):
-                self._call_delete(api, tenant_id=mock_tenant.id, dataset_id=dataset_id, document_id=document_id)
+                delete(
+                    api,
+                    mock_db.session,
+                    tenant_id=mock_tenant.id,
+                    dataset_id=dataset_id,
+                    document_id=document_id,
+                )
 
 
 class TestDocumentListApi:
@@ -879,7 +947,7 @@ class TestDocumentListApi:
             method="GET",
         ):
             api = DocumentListApi()
-            response = api.get(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+            response = api.get.__wrapped__(api, mock_db.session, tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
         # Assert
         assert "data" in response
@@ -906,7 +974,7 @@ class TestDocumentListApi:
         ):
             api = DocumentListApi()
             with pytest.raises(NotFound):
-                api.get(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+                api.get.__wrapped__(api, mock_db.session, tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
 
 class TestDocumentIndexingStatusApi:
@@ -942,7 +1010,13 @@ class TestDocumentIndexingStatusApi:
             method="GET",
         ):
             api = DocumentIndexingStatusApi()
-            response = api.get(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id, batch=batch_id)
+            response = api.get.__wrapped__(
+                api,
+                mock_db.session,
+                tenant_id=mock_tenant.id,
+                dataset_id=mock_dataset.id,
+                batch=batch_id,
+            )
 
         # Assert
         assert "data" in response
@@ -968,7 +1042,13 @@ class TestDocumentIndexingStatusApi:
         ):
             api = DocumentIndexingStatusApi()
             with pytest.raises(NotFound):
-                api.get(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id, batch=batch_id)
+                api.get.__wrapped__(
+                    api,
+                    mock_db.session,
+                    tenant_id=mock_tenant.id,
+                    dataset_id=mock_dataset.id,
+                    batch=batch_id,
+                )
 
     @patch("controllers.service_api.dataset.document.DocumentService")
     @patch("controllers.service_api.dataset.document.db")
@@ -988,7 +1068,13 @@ class TestDocumentIndexingStatusApi:
         ):
             api = DocumentIndexingStatusApi()
             with pytest.raises(NotFound):
-                api.get(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id, batch=batch_id)
+                api.get.__wrapped__(
+                    api,
+                    mock_db.session,
+                    tenant_id=mock_tenant.id,
+                    dataset_id=mock_dataset.id,
+                    batch=batch_id,
+                )
 
 
 class TestDocumentAddByTextApi:
@@ -1082,7 +1168,10 @@ class TestDocumentAddByTextApi:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentAddByTextApi()
-            response, status = api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                response, status = api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
         # Assert
         assert status == 200
@@ -1093,6 +1182,7 @@ class TestDocumentAddByTextApi:
         assert response["document"]["data_source_info"] == {"upload_file_id": "file-1"}
         assert response["document"]["doc_metadata"] == []
         assert "data_source_info_dict" not in response["document"]
+        assert mock_doc_svc.save_document_with_dataset_id.call_args.kwargs["session"] is mock_db.session
 
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
@@ -1114,8 +1204,11 @@ class TestDocumentAddByTextApi:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentAddByTextApi()
-            with pytest.raises(ValueError, match="Dataset does not exist."):
-                api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                with pytest.raises(ValueError, match="Dataset does not exist."):
+                    api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
     @patch("controllers.service_api.wraps.FeatureService")
     @patch("controllers.service_api.wraps.validate_and_get_api_token")
@@ -1143,8 +1236,11 @@ class TestDocumentAddByTextApi:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentAddByTextApi()
-            with pytest.raises(ValueError, match="indexing_technique is required."):
-                api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                with pytest.raises(ValueError, match="indexing_technique is required."):
+                    api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
 
 class TestArchivedDocumentImmutableError:
@@ -1259,11 +1355,14 @@ class TestDocumentUpdateByTextApiPost:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentUpdateByTextApi()
-            response, status = api.post(
-                tenant_id=mock_tenant.id,
-                dataset_id=mock_dataset.id,
-                document_id=doc_id,
-            )
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                response, status = api.post(
+                    tenant_id=mock_tenant.id,
+                    dataset_id=mock_dataset.id,
+                    document_id=doc_id,
+                )
 
         assert status == 200
         assert "document" in response
@@ -1295,12 +1394,15 @@ class TestDocumentUpdateByTextApiPost:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentUpdateByTextApi()
-            with pytest.raises(ValueError, match="Dataset does not exist"):
-                api.post(
-                    tenant_id=mock_tenant.id,
-                    dataset_id=mock_dataset.id,
-                    document_id=doc_id,
-                )
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                with pytest.raises(ValueError, match="Dataset does not exist"):
+                    api.post(
+                        tenant_id=mock_tenant.id,
+                        dataset_id=mock_dataset.id,
+                        document_id=doc_id,
+                    )
 
 
 class TestDocumentAddByFileApiPost:
@@ -1357,7 +1459,10 @@ class TestDocumentAddByFileApiPost:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentAddByFileApi()
-            response, status = api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                response, status = api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
         assert status == 200
         assert response["batch"] == "batch-file"
@@ -1392,8 +1497,11 @@ class TestDocumentAddByFileApiPost:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentAddByFileApi()
-            with pytest.raises(ValueError, match="Dataset does not exist"):
-                api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                with pytest.raises(ValueError, match="Dataset does not exist"):
+                    api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
     @patch("controllers.service_api.dataset.document.db")
     @patch("controllers.service_api.wraps.FeatureService")
@@ -1423,8 +1531,11 @@ class TestDocumentAddByFileApiPost:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentAddByFileApi()
-            with pytest.raises(ValueError, match="External datasets"):
-                api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                with pytest.raises(ValueError, match="External datasets"):
+                    api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
     @patch("controllers.service_api.dataset.document.db")
     @patch("controllers.service_api.wraps.FeatureService")
@@ -1455,8 +1566,11 @@ class TestDocumentAddByFileApiPost:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentAddByFileApi()
-            with pytest.raises(NoFileUploadedError):
-                api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                with pytest.raises(NoFileUploadedError):
+                    api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
     @patch("controllers.service_api.dataset.document.db")
     @patch("controllers.service_api.wraps.FeatureService")
@@ -1488,8 +1602,11 @@ class TestDocumentAddByFileApiPost:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentAddByFileApi()
-            with pytest.raises(ValueError, match="indexing_technique is required"):
-                api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                with pytest.raises(ValueError, match="indexing_technique is required"):
+                    api.post(tenant_id=mock_tenant.id, dataset_id=mock_dataset.id)
 
 
 class TestDocumentUpdateByFileApiPatch:
@@ -1518,21 +1635,26 @@ class TestDocumentUpdateByFileApiPatch:
         mock_update_document_by_file.return_value = ({"document": {"id": "doc-1"}, "batch": "batch-1"}, 200)
 
         doc_id = str(uuid.uuid4())
+        session = MagicMock()
         with app.test_request_context(
             f"/datasets/{mock_dataset.id}/documents/{doc_id}/{route_name}",
             method="POST",
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DeprecatedDocumentUpdateByFileApi()
-            response, status = api.post(
-                tenant_id=mock_tenant.id,
-                dataset_id=mock_dataset.id,
-                document_id=doc_id,
-            )
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                response, status = api.post(
+                    tenant_id=mock_tenant.id,
+                    dataset_id=mock_dataset.id,
+                    document_id=doc_id,
+                )
 
         assert status == 200
         assert response["batch"] == "batch-1"
         mock_update_document_by_file.assert_called_once_with(
+            session=session,
             tenant_id=mock_tenant.id,
             dataset_id=mock_dataset.id,
             document_id=doc_id,
@@ -1566,12 +1688,15 @@ class TestDocumentUpdateByFileApiPatch:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentApi()
-            with pytest.raises(ValueError, match="Dataset does not exist"):
-                api.patch(
-                    tenant_id=mock_tenant.id,
-                    dataset_id=mock_dataset.id,
-                    document_id=doc_id,
-                )
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                with pytest.raises(ValueError, match="Dataset does not exist"):
+                    api.patch(
+                        tenant_id=mock_tenant.id,
+                        dataset_id=mock_dataset.id,
+                        document_id=doc_id,
+                    )
 
     @patch("controllers.service_api.dataset.document.db")
     @patch("controllers.service_api.wraps.FeatureService")
@@ -1602,12 +1727,15 @@ class TestDocumentUpdateByFileApiPatch:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentApi()
-            with pytest.raises(ValueError, match="External datasets"):
-                api.patch(
-                    tenant_id=mock_tenant.id,
-                    dataset_id=mock_dataset.id,
-                    document_id=doc_id,
-                )
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                with pytest.raises(ValueError, match="External datasets"):
+                    api.patch(
+                        tenant_id=mock_tenant.id,
+                        dataset_id=mock_dataset.id,
+                        document_id=doc_id,
+                    )
 
     @patch("controllers.service_api.dataset.document.DocumentService")
     @patch("controllers.service_api.dataset.document.FileService")
@@ -1657,11 +1785,14 @@ class TestDocumentUpdateByFileApiPatch:
             headers={"Authorization": "Bearer test_token"},
         ):
             api = DocumentApi()
-            response, status = api.patch(
-                tenant_id=mock_tenant.id,
-                dataset_id=mock_dataset.id,
-                document_id=doc_id,
-            )
+            session_maker = MagicMock()
+            session_maker.begin.return_value.__enter__.return_value = mock_db.session
+            with patch("controllers.common.session.session_factory.get_session_maker", return_value=session_maker):
+                response, status = api.patch(
+                    tenant_id=mock_tenant.id,
+                    dataset_id=mock_dataset.id,
+                    document_id=doc_id,
+                )
 
         assert status == 200
         assert "document" in response

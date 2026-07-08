@@ -51,7 +51,9 @@ class BaseIndexProcessor(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def transform(self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs) -> list[Document]:
+    def transform(
+        self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs
+    ) -> list[Document]:
         raise NotImplementedError
 
     @abstractmethod
@@ -82,16 +84,20 @@ class BaseIndexProcessor(ABC):
         documents: list[Document],
         multimodal_documents: list[AttachmentDocument] | None = None,
         with_keywords: bool = True,
+        *,
+        session: Session,
         **kwargs,
     ) -> None:
         raise NotImplementedError
 
     @abstractmethod
-    def clean(self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs) -> None:
+    def clean(
+        self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs
+    ) -> None:
         raise NotImplementedError
 
     @abstractmethod
-    def index(self, session: Session,  dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
+    def index(self, session: Session, dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
         raise NotImplementedError
 
     @abstractmethod
@@ -137,7 +143,9 @@ class BaseIndexProcessor(ABC):
 
         return character_splitter
 
-    def _get_content_files(self, session: Session, document: Document, current_user: Account | None = None) -> list[AttachmentDocument]:
+    def _get_content_files(
+        self, session: Session, document: Document, current_user: Account | None = None
+    ) -> list[AttachmentDocument]:
         """
         Get the content files from the document.
         """

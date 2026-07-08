@@ -236,9 +236,9 @@ class TestCleanNotionDocumentTask:
         mock_processor = mock_index_processor_factory.return_value.init_index_processor.return_value
         assert mock_processor.clean.call_count == 1
         args, kwargs = mock_processor.clean.call_args
-        # args: (dataset, total_index_node_ids)
-        assert isinstance(args[0], Dataset)
-        assert args[1] == []
+        # args: (session, dataset, total_index_node_ids)
+        assert isinstance(args[1], Dataset)
+        assert args[2] == []
 
     def test_clean_notion_document_task_with_different_index_types(
         self, db_session_with_containers: Session, mock_index_processor_factory, mock_external_service_dependencies

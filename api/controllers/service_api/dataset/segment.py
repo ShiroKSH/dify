@@ -3,9 +3,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import select
-from werkzeug.exceptions import NotFound
 from sqlalchemy.orm import Session
-from controllers.common.session import with_session
+from werkzeug.exceptions import NotFound
 
 from configs import dify_config
 from controllers.common.controller_schemas import ChildChunkCreatePayload, ChildChunkUpdatePayload
@@ -15,6 +14,7 @@ from controllers.common.schema import (
     register_response_schema_models,
     register_schema_models,
 )
+from controllers.common.session import with_session
 from controllers.service_api import service_api_ns
 from controllers.service_api.app.error import ProviderNotInitializeError
 from controllers.service_api.wraps import (
@@ -26,7 +26,6 @@ from controllers.service_api.wraps import (
 from core.errors.error import LLMBadRequestError, ProviderTokenNotInitError
 from core.model_manager import ModelManager
 from core.rag.index_processor.constant.index_type import IndexTechniqueType
-from extensions.ext_database import db
 from fields.base import ResponseModel
 from fields.segment_fields import (
     ChildChunkDetailResponse,
@@ -131,8 +130,7 @@ register_response_schema_models(
 
 
 def _get_segment_for_document(
-        session: Session,
-    dataset: Dataset, document: Document, segment_id: str
+    session: Session, dataset: Dataset, document: Document, segment_id: str
 ) -> tuple[SegmentRef, DocumentSegment]:
     dataset_ref = DatasetRefService.create_dataset_ref(dataset)
     document_ref = DatasetRefService.create_document_ref(dataset_ref, document)
@@ -188,14 +186,14 @@ class SegmentApi(DatasetApiResource):
         """Create single segment."""
         dataset_id_str = str(dataset_id)
         # check dataset
-        dataset = db.session.scalar(
+        dataset = session.scalar(
             select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.id == dataset_id_str).limit(1)
         )
         if not dataset:
             raise NotFound("Dataset not found.")
         document_id_str = str(document_id)
         # check document
-        document = DocumentService.get_document(dataset.id, document_id_str, session=db.session)
+        document = DocumentService.get_document(dataset.id, document_id_str, session=session)
         if not document:
             raise NotFound("Document not found.")
         if document.indexing_status != "completed":
@@ -283,14 +281,14 @@ class SegmentApi(DatasetApiResource):
         page = args.page
         limit = args.limit
         dataset_id_str = str(dataset_id)
-        dataset = db.session.scalar(
+        dataset = session.scalar(
             select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.id == dataset_id_str).limit(1)
         )
         if not dataset:
             raise NotFound("Dataset not found.")
         document_id_str = str(document_id)
         # check document
-        document = DocumentService.get_document(dataset.id, document_id_str, session=db.session)
+        document = DocumentService.get_document(dataset.id, document_id_str, session=session)
         if not document:
             raise NotFound("Document not found.")
         # check embedding model setting
@@ -365,7 +363,7 @@ class DatasetSegmentApi(DatasetApiResource):
         current_account_with_tenant()
         dataset_id_str = str(dataset_id)
         # check dataset
-        dataset = db.session.scalar(
+        dataset = session.scalar(
             select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.id == dataset_id_str).limit(1)
         )
         if not dataset:
@@ -374,12 +372,12 @@ class DatasetSegmentApi(DatasetApiResource):
         DatasetService.check_dataset_model_setting(dataset)
         document_id_str = str(document_id)
         # check document
-        document = DocumentService.get_document(dataset_id_str, document_id_str, session=db.session)
+        document = DocumentService.get_document(dataset_id_str, document_id_str, session=session)
         if not document:
             raise NotFound("Document not found.")
         segment_id_str = str(segment_id)
         _, segment = _get_segment_for_document(session, dataset, document, segment_id_str)
-        SegmentService.delete_segment(segment, document, dataset, db.session)
+        SegmentService.delete_segment(segment, document, dataset, session)
         return "", 204
 
     @service_api_ns.doc(
@@ -409,7 +407,7 @@ class DatasetSegmentApi(DatasetApiResource):
         _, current_tenant_id = current_account_with_tenant()
         dataset_id_str = str(dataset_id)
         # check dataset
-        dataset = db.session.scalar(
+        dataset = session.scalar(
             select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.id == dataset_id_str).limit(1)
         )
         if not dataset:
@@ -418,7 +416,7 @@ class DatasetSegmentApi(DatasetApiResource):
         DatasetService.check_dataset_model_setting(dataset)
         document_id_str = str(document_id)
         # check document
-        document = DocumentService.get_document(dataset_id_str, document_id_str, session=db.session)
+        document = DocumentService.get_document(dataset_id_str, document_id_str, session=session)
         if not document:
             raise NotFound("Document not found.")
         if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
@@ -481,7 +479,7 @@ class DatasetSegmentApi(DatasetApiResource):
         current_account_with_tenant()
         dataset_id_str = str(dataset_id)
         # check dataset
-        dataset = db.session.scalar(
+        dataset = session.scalar(
             select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.id == dataset_id_str).limit(1)
         )
         if not dataset:
@@ -490,7 +488,7 @@ class DatasetSegmentApi(DatasetApiResource):
         DatasetService.check_dataset_model_setting(dataset)
         document_id_str = str(document_id)
         # check document
-        document = DocumentService.get_document(dataset_id_str, document_id_str, session=db.session)
+        document = DocumentService.get_document(dataset_id_str, document_id_str, session=session)
         if not document:
             raise NotFound("Document not found.")
         segment_id_str = str(segment_id)
@@ -544,7 +542,7 @@ class ChildChunkApi(DatasetApiResource):
         """Create child chunk."""
         dataset_id_str = str(dataset_id)
         # check dataset
-        dataset = db.session.scalar(
+        dataset = session.scalar(
             select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.id == dataset_id_str).limit(1)
         )
         if not dataset:
@@ -552,7 +550,7 @@ class ChildChunkApi(DatasetApiResource):
 
         document_id_str = str(document_id)
         # check document
-        document = DocumentService.get_document(dataset.id, document_id_str, session=db.session)
+        document = DocumentService.get_document(dataset.id, document_id_str, session=session)
         if not document:
             raise NotFound("Document not found.")
 
@@ -580,7 +578,7 @@ class ChildChunkApi(DatasetApiResource):
         payload = ChildChunkCreatePayload.model_validate(service_api_ns.payload or {})
 
         try:
-            child_chunk = SegmentService.create_child_chunk(payload.content, segment, document, dataset, db.session)
+            child_chunk = SegmentService.create_child_chunk(payload.content, segment, document, dataset, session)
         except ChildChunkIndexingServiceError as e:
             raise ChildChunkIndexingError(str(e))
 
@@ -616,7 +614,7 @@ class ChildChunkApi(DatasetApiResource):
         """Get child chunks."""
         dataset_id_str = str(dataset_id)
         # check dataset
-        dataset = db.session.scalar(
+        dataset = session.scalar(
             select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.id == dataset_id_str).limit(1)
         )
         if not dataset:
@@ -624,7 +622,7 @@ class ChildChunkApi(DatasetApiResource):
 
         document_id_str = str(document_id)
         # check document
-        document = DocumentService.get_document(dataset.id, document_id_str, session=db.session)
+        document = DocumentService.get_document(dataset.id, document_id_str, session=session)
         if not document:
             raise NotFound("Document not found.")
 
@@ -638,8 +636,7 @@ class ChildChunkApi(DatasetApiResource):
         keyword = args.keyword
 
         child_chunks = SegmentService.get_child_chunks(
-            session,
-            segment_id_str, document_id_str, dataset_id_str, page, limit, keyword
+            session, segment_id_str, document_id_str, dataset_id_str, page, limit, keyword
         )
 
         response = {
@@ -680,12 +677,20 @@ class DatasetChildChunkApi(DatasetApiResource):
     @cloud_edition_billing_knowledge_limit_check("add_segment", "dataset")
     @cloud_edition_billing_rate_limit_check("knowledge", "dataset")
     @with_session
-    def delete(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID, child_chunk_id: UUID):
+    def delete(
+        self,
+        session: Session,
+        tenant_id: str,
+        dataset_id: UUID,
+        document_id: UUID,
+        segment_id: UUID,
+        child_chunk_id: UUID,
+    ):
         current_account_with_tenant()
         """Delete child chunk."""
         dataset_id_str = str(dataset_id)
         # check dataset
-        dataset = db.session.scalar(
+        dataset = session.scalar(
             select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.id == dataset_id_str).limit(1)
         )
         if not dataset:
@@ -693,7 +698,7 @@ class DatasetChildChunkApi(DatasetApiResource):
 
         document_id_str = str(document_id)
         # check document
-        document = DocumentService.get_document(dataset.id, document_id_str, session=db.session)
+        document = DocumentService.get_document(dataset.id, document_id_str, session=session)
         if not document:
             raise NotFound("Document not found.")
 
@@ -707,7 +712,7 @@ class DatasetChildChunkApi(DatasetApiResource):
             raise NotFound("Child chunk not found.")
 
         try:
-            SegmentService.delete_child_chunk(child_chunk, dataset, db.session)
+            SegmentService.delete_child_chunk(child_chunk, dataset, session)
         except ChildChunkDeleteIndexServiceError as e:
             raise ChildChunkDeleteIndexError(str(e))
 
@@ -742,12 +747,20 @@ class DatasetChildChunkApi(DatasetApiResource):
     @cloud_edition_billing_knowledge_limit_check("add_segment", "dataset")
     @cloud_edition_billing_rate_limit_check("knowledge", "dataset")
     @with_session
-    def patch(self, session: Session, tenant_id: str, dataset_id: UUID, document_id: UUID, segment_id: UUID, child_chunk_id: UUID):
+    def patch(
+        self,
+        session: Session,
+        tenant_id: str,
+        dataset_id: UUID,
+        document_id: UUID,
+        segment_id: UUID,
+        child_chunk_id: UUID,
+    ):
         current_account_with_tenant()
         """Update child chunk."""
         dataset_id_str = str(dataset_id)
         # check dataset
-        dataset = db.session.scalar(
+        dataset = session.scalar(
             select(Dataset).where(Dataset.tenant_id == tenant_id, Dataset.id == dataset_id_str).limit(1)
         )
         if not dataset:
@@ -755,7 +768,7 @@ class DatasetChildChunkApi(DatasetApiResource):
 
         document_id_str = str(document_id)
         # get document
-        document = DocumentService.get_document(dataset_id_str, document_id_str, session=db.session)
+        document = DocumentService.get_document(dataset_id_str, document_id_str, session=session)
         if not document:
             raise NotFound("Document not found.")
 
@@ -773,7 +786,7 @@ class DatasetChildChunkApi(DatasetApiResource):
 
         try:
             child_chunk = SegmentService.update_child_chunk(
-                payload.content, child_chunk, segment, document, dataset, db.session
+                payload.content, child_chunk, segment, document, dataset, session
             )
         except ChildChunkIndexingServiceError as e:
             raise ChildChunkIndexingError(str(e))

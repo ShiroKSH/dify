@@ -82,7 +82,7 @@ def deal_dataset_vector_index_task(dataset_id: str, action: str):
 
                                     documents.append(document)
                                 # save vector index
-                                index_processor.load(dataset, documents, with_keywords=False)
+                                index_processor.load(dataset, documents, with_keywords=False, session=session)
                             session.execute(
                                 update(DatasetDocument)
                                 .where(DatasetDocument.id == dataset_document.id)
@@ -176,7 +176,11 @@ def deal_dataset_vector_index_task(dataset_id: str, action: str):
                                     documents.append(document)
                                 # save vector index
                                 index_processor.load(
-                                    dataset, documents, multimodal_documents=multimodal_documents, with_keywords=False
+                                    dataset,
+                                    documents,
+                                    multimodal_documents=multimodal_documents,
+                                    with_keywords=False,
+                                    session=session,
                                 )
                             session.execute(
                                 update(DatasetDocument)
