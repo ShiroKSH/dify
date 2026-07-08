@@ -141,7 +141,7 @@ class DatasetConfigManager:
 
     @classmethod
     def validate_and_set_defaults(
-            cls, session: Session, tenant_id: str, app_mode: AppMode, config: dict[str, Any]
+        cls, session: Session, tenant_id: str, app_mode: AppMode, config: dict[str, Any]
     ) -> tuple[dict[str, Any], list[str]]:
         """
         Validate and set defaults for dataset feature

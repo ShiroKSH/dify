@@ -103,7 +103,7 @@ class QAIndexProcessor(BaseIndexProcessor):
         else:
             for i in range(0, len(all_documents), 10):
                 threads = []
-                sub_documents = all_documents[i: i + 10]
+                sub_documents = all_documents[i : i + 10]
                 for doc in sub_documents:
                     document_format_thread = threading.Thread(
                         target=self._format_qa_document,

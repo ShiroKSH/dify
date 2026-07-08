@@ -794,8 +794,7 @@ class IndexingRunner:
 
         if extra_update_params:
             update_params.update(extra_update_params)
-        session.execute(update(DatasetDocument).where(DatasetDocument.id ==
-                                                      document_id).values(update_params))  # type: ignore
+        session.execute(update(DatasetDocument).where(DatasetDocument.id == document_id).values(update_params))  # type: ignore
         session.flush()
 
     @staticmethod

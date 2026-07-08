@@ -64,8 +64,9 @@ def remove_document_from_index_task(document_id: str):
             index_node_ids = [segment.index_node_id for segment in segments if segment.index_node_id]
             if index_node_ids:
                 try:
-                    index_processor.clean(session, dataset, index_node_ids,
-                                          with_keywords=True, delete_child_chunks=False)
+                    index_processor.clean(
+                        session, dataset, index_node_ids, with_keywords=True, delete_child_chunks=False
+                    )
                 except Exception:
                     logger.exception("clean dataset %s from index failed", dataset.id)
             # update segment to disable

@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 class AnnotationReplyFeature:
     def query(
-            self, session: Session, app_record: App, message: Message, query: str, user_id: str, invoke_from: InvokeFrom
+        self, session: Session, app_record: App, message: Message, query: str, user_id: str, invoke_from: InvokeFrom
     ) -> MessageAnnotation | None:
         """
         Query app annotations to reply

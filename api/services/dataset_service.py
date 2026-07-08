@@ -836,9 +836,7 @@ class DatasetService:
         return dataset
 
     @staticmethod
-    def _update_pipeline_knowledge_base_node_data(
-        dataset: Dataset, updata_user_id: str, session: Session
-    ):
+    def _update_pipeline_knowledge_base_node_data(dataset: Dataset, updata_user_id: str, session: Session):
         """
         Update pipeline knowledge base node data.
         """
@@ -992,9 +990,7 @@ class DatasetService:
             raise ValueError(ex.description)
 
     @staticmethod
-    def _handle_embedding_model_update_when_technique_unchanged(
-        dataset, data, filtered_data, session: Session
-    ):
+    def _handle_embedding_model_update_when_technique_unchanged(dataset, data, filtered_data, session: Session):
         """
         Handle embedding model updates when indexing technique remains the same.
 
@@ -1632,9 +1628,7 @@ class DocumentService:
     }
 
     @staticmethod
-    def get_document(
-        dataset_id: str, document_id: str | None = None, *, session: Session
-    ) -> Document | None:
+    def get_document(dataset_id: str, document_id: str | None = None, *, session: Session) -> Document | None:
         """Fetch a document by id within a dataset using the caller-provided session."""
         if document_id:
             document = session.scalar(
@@ -1645,9 +1639,7 @@ class DocumentService:
             return None
 
     @staticmethod
-    def get_documents_by_ids(
-        dataset_id: str, document_ids: Sequence[str], session: Session
-    ) -> Sequence[Document]:
+    def get_documents_by_ids(dataset_id: str, document_ids: Sequence[str], session: Session) -> Sequence[Document]:
         """Fetch documents for a dataset in a single batch query."""
         if not document_ids:
             return []
@@ -3343,9 +3335,7 @@ class SegmentService:
                 raise ValueError(f"Exceeded maximum attachment limit of {single_chunk_attachment_limit}")
 
     @classmethod
-    def create_segment(
-        cls, args: dict[str, Any], document: Document, dataset: Dataset, session: Session
-    ):
+    def create_segment(cls, args: dict[str, Any], document: Document, dataset: Dataset, session: Session):
         assert isinstance(current_user, Account)
         assert current_user.current_tenant_id is not None
 
@@ -3412,7 +3402,8 @@ class SegmentService:
                 keywords = args.get("keywords")
                 keywords_list = [keywords] if keywords is not None else None
                 VectorService.create_segments_vector(
-                    session, keywords_list, [segment_document], dataset, document.doc_form)
+                    session, keywords_list, [segment_document], dataset, document.doc_form
+                )
             except Exception as e:
                 logger.exception("create segment index failed")
                 segment_document.enabled = False
@@ -3426,9 +3417,7 @@ class SegmentService:
             pass
 
     @classmethod
-    def multi_create_segment(
-        cls, segments: list, document: Document, dataset: Dataset, session: Session
-    ):
+    def multi_create_segment(cls, segments: list, document: Document, dataset: Dataset, session: Session):
         assert isinstance(current_user, Account)
         assert current_user.current_tenant_id is not None
 
@@ -3502,8 +3491,7 @@ class SegmentService:
                 try:
                     # save vector index
                     VectorService.create_segments_vector(
-                        session,
-                        keywords_list, pre_segment_data_list, dataset, document.doc_form
+                        session, keywords_list, pre_segment_data_list, dataset, document.doc_form
                     )
                 except Exception as e:
                     logger.exception("create segment index failed")
@@ -3602,8 +3590,7 @@ class SegmentService:
                     processing_rule = session.get(DatasetProcessRule, document.dataset_process_rule_id)
                     if processing_rule:
                         VectorService.generate_child_chunks(
-                            session,
-                            segment, document, dataset, embedding_model_instance, processing_rule, True
+                            session, segment, document, dataset, embedding_model_instance, processing_rule, True
                         )
                 elif document.doc_form in (IndexStructureType.PARAGRAPH_INDEX, IndexStructureType.QA_INDEX):
                     if args.enabled or keyword_changed:
@@ -3658,8 +3645,7 @@ class SegmentService:
                     # calc embedding use tokens
                     if document.doc_form == IndexStructureType.QA_INDEX:
                         segment.answer = args.answer
-                        tokens = embedding_model.get_text_embedding_num_tokens(
-                            texts=[content + segment.answer])[0]  # type: ignore
+                        tokens = embedding_model.get_text_embedding_num_tokens(texts=[content + segment.answer])[0]  # type: ignore
                     else:
                         tokens = embedding_model.get_text_embedding_num_tokens(texts=[content])[0]
                 segment.content = content
@@ -3709,8 +3695,7 @@ class SegmentService:
                     processing_rule = session.get(DatasetProcessRule, document.dataset_process_rule_id)
                     if processing_rule:
                         VectorService.generate_child_chunks(
-                            session,
-                            segment, document, dataset, embedding_model_instance, processing_rule, True
+                            session, segment, document, dataset, embedding_model_instance, processing_rule, True
                         )
                 elif document.doc_form in (IndexStructureType.PARAGRAPH_INDEX, IndexStructureType.QA_INDEX):
                     # update segment vector index
@@ -3808,9 +3793,7 @@ class SegmentService:
         return new_segment
 
     @classmethod
-    def delete_segment(
-        cls, segment: DocumentSegment, document: Document, dataset: Dataset, session: Session
-    ):
+    def delete_segment(cls, segment: DocumentSegment, document: Document, dataset: Dataset, session: Session):
         indexing_cache_key = f"segment_{segment.id}_delete_indexing"
         cache_result = redis_client.get(indexing_cache_key)
         if cache_result is not None:
@@ -3845,9 +3828,7 @@ class SegmentService:
         session.flush()
 
     @classmethod
-    def delete_segments(
-        cls, segment_ids: list, document: Document, dataset: Dataset, session: Session
-    ):
+    def delete_segments(cls, segment_ids: list, document: Document, dataset: Dataset, session: Session):
         assert current_user is not None
         # Check if segment_ids is not empty to avoid WHERE false condition
         if not segment_ids or len(segment_ids) == 0:
@@ -4155,9 +4136,7 @@ class SegmentService:
         return paginate_query(query, session=session, page=page, per_page=limit, max_per_page=100)
 
     @classmethod
-    def get_child_chunk_by_id(
-        cls, child_chunk_id: str, tenant_id: str, session: Session
-    ) -> ChildChunk | None:
+    def get_child_chunk_by_id(cls, child_chunk_id: str, tenant_id: str, session: Session) -> ChildChunk | None:
         """Get a child chunk by its ID."""
         result = session.scalar(
             select(ChildChunk).where(ChildChunk.id == child_chunk_id, ChildChunk.tenant_id == tenant_id).limit(1)
@@ -4212,9 +4191,7 @@ class SegmentService:
         return paginated_segments.items, paginated_segments.total
 
     @classmethod
-    def get_segment_by_id(
-        cls, segment_id: str, tenant_id: str, session: Session
-    ) -> DocumentSegment | None:
+    def get_segment_by_id(cls, segment_id: str, tenant_id: str, session: Session) -> DocumentSegment | None:
         """Get a segment by its ID."""
         result = session.scalar(
             select(DocumentSegment)

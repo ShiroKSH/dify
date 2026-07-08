@@ -2,8 +2,8 @@ from __future__ import annotations
 
 from typing import Any
 from uuid import UUID
-from sqlalchemy.orm import Session
 
+from sqlalchemy.orm import Session
 
 from models.agent_config_entities import AgentSoulConfig
 
@@ -52,7 +52,9 @@ def get_tenant_knowledge_dataset_rows(*, session: Session, tenant_id: str, datas
     return {str(row.id): row for row in rows}
 
 
-def list_missing_tenant_knowledge_dataset_ids(*, session: Session, tenant_id: str, agent_soul: AgentSoulConfig | None) -> list[str]:
+def list_missing_tenant_knowledge_dataset_ids(
+    *, session: Session, tenant_id: str, agent_soul: AgentSoulConfig | None
+) -> list[str]:
     """Return normalized knowledge dataset ids missing from the tenant scope."""
     if agent_soul is None:
         return []

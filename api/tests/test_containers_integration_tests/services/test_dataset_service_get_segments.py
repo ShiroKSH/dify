@@ -229,7 +229,9 @@ class TestSegmentServiceGetSegments:
         # Act
         items, total = SegmentService.get_segments(
             db_session_with_containers,
-            document_id=document.id, tenant_id=tenant.id, status_list=["completed", "indexing"]
+            document_id=document.id,
+            tenant_id=tenant.id,
+            status_list=["completed", "indexing"],
         )
 
         # Assert
