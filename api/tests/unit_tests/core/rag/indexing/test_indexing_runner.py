@@ -418,9 +418,7 @@ class TestIndexingRunnerExtract:
 
         # Act & Assert
         with pytest.raises(ValueError, match="no upload file found"):
-            runner._extract(
-                mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
-            )
+            runner._extract(mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule)
 
     def test_extract_unsupported_data_source(self, mock_dependencies, sample_dataset_document, sample_process_rule):
         """Test extraction returns empty list for unsupported data sources."""

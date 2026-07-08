@@ -190,7 +190,7 @@ class Jieba(BaseKeyword):
                         "__type__": "keyword_table",
                         "__data__": {"index_id": self.dataset.id, "summary": None, "table": {}},
                     }
-            )
+                )
             session.add(dataset_keyword_table)
             session.flush()
 
@@ -241,9 +241,7 @@ class Jieba(BaseKeyword):
 
         return sorted_chunk_indices[:k]
 
-    def _update_segment_keywords(
-        self, dataset_id: str, node_id: str, keywords: list[str], session: Session
-    ):
+    def _update_segment_keywords(self, dataset_id: str, node_id: str, keywords: list[str], session: Session):
         stmt = select(DocumentSegment).where(
             DocumentSegment.dataset_id == dataset_id, DocumentSegment.index_node_id == node_id
         )

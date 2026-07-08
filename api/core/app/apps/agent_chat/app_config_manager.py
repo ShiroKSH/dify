@@ -165,7 +165,7 @@ class AgentChatAppConfigManager(BaseAppConfigManager):
 
     @classmethod
     def validate_agent_mode_and_set_defaults(
-            cls, session: Session, tenant_id: str, config: dict[str, Any]
+        cls, session: Session, tenant_id: str, config: dict[str, Any]
     ) -> tuple[dict[str, Any], list[str]]:
         """
         Validate agent_mode and set defaults for agent feature

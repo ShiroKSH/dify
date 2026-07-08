@@ -1,4 +1,3 @@
-
 import base64
 import logging
 import time
@@ -539,7 +538,7 @@ class AppRunner:
         )
 
     def query_app_annotations_to_reply(
-            self, session: Session, app_record: App, message: Message, query: str, user_id: str, invoke_from: InvokeFrom
+        self, session: Session, app_record: App, message: Message, query: str, user_id: str, invoke_from: InvokeFrom
     ) -> MessageAnnotation | None:
         """
         Query app annotations to reply
@@ -553,5 +552,9 @@ class AppRunner:
         annotation_reply_feature = AnnotationReplyFeature()
         return annotation_reply_feature.query(
             session=session,
-            app_record=app_record, message=message, query=query, user_id=user_id, invoke_from=invoke_from
+            app_record=app_record,
+            message=message,
+            query=query,
+            user_id=user_id,
+            invoke_from=invoke_from,
         )

@@ -79,8 +79,9 @@ def deal_dataset_index_update_task(dataset_id: str, action: str):
                                     documents.append(document)
                                 # save vector index
                                 # clean keywords
-                                index_processor.clean(session, dataset, None, with_keywords=True,
-                                                      delete_child_chunks=False)
+                                index_processor.clean(
+                                    session, dataset, None, with_keywords=True, delete_child_chunks=False
+                                )
                                 index_processor.load(dataset, documents, with_keywords=False, session=session)
                             session.execute(
                                 update(DatasetDocument)

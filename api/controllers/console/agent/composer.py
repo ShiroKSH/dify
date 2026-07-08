@@ -18,7 +18,6 @@ from controllers.console.wraps import (
     with_current_tenant_id,
     with_current_user_id,
 )
-from extensions.ext_database import db
 from fields.agent_fields import (
     AgentAppComposerResponse,
     AgentComposerCandidatesResponse,
@@ -162,8 +161,7 @@ class WorkflowAgentComposerValidateApi(Resource):
             tenant_id=tenant_id,
             payload=payload,
             agent_id=AgentComposerService.resolve_workflow_node_agent_id(
-                session=session,
-                tenant_id=tenant_id, app_id=app_model.id, node_id=node_id
+                session=session, tenant_id=tenant_id, app_id=app_model.id, node_id=node_id
             ),
         )
         return dump_response(AgentComposerValidateResponse, {"result": "success", "errors": [], **findings})

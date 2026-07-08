@@ -154,7 +154,7 @@ class AppService:
 
     @staticmethod
     def get_starred_app_ids(
-            session: Session,
+        session: Session,
         *,
         tenant_id: str,
         account_id: str,
@@ -175,14 +175,14 @@ class AppService:
 
     @staticmethod
     def get_app_by_id(
-            session: Session,
+        session: Session,
         app_id: str,
     ) -> App | None:
         return session.get(App, app_id)
 
     @staticmethod
     def get_visible_app_by_id(
-            session: Session,
+        session: Session,
         app_id: str,
     ) -> App | None:
         app = session.get(App, app_id)
@@ -192,7 +192,7 @@ class AppService:
 
     @staticmethod
     def find_visible_apps_by_ids(
-            session: Session,
+        session: Session,
         app_ids: Sequence[str],
     ) -> list[App]:
         if not app_ids:
@@ -201,7 +201,7 @@ class AppService:
 
     @staticmethod
     def find_visible_apps_by_name(
-            session: Session,
+        session: Session,
         *,
         name: str,
         tenant_id: str,
@@ -219,7 +219,11 @@ class AppService:
         )
 
     def get_paginate_apps(
-            self, user_id: str, tenant_id: str, params: AppListParams, session: Session,
+        self,
+        user_id: str,
+        tenant_id: str,
+        params: AppListParams,
+        session: Session,
     ) -> PaginatedResult | None:
         """
         Get app list with pagination, filters, and explicit sort order.
@@ -254,7 +258,11 @@ class AppService:
         return app_models
 
     def get_paginate_starred_apps(
-            self, user_id: str, tenant_id: str, params: StarredAppListParams, session: Session,
+        self,
+        user_id: str,
+        tenant_id: str,
+        params: StarredAppListParams,
+        session: Session,
     ) -> PaginatedResult | None:
         """
         Get apps starred by the current account with pagination, filters, and explicit sort order.
