@@ -104,15 +104,31 @@ def mock_db_session():
             """Return the value bound to the 'id' column in the WHERE clause, if present."""
             try:
                 where = stmt.whereclause
-                clauses = [] if where is None else list(getattr(where, "clauses", [where]))
+                if where is None:
+                    clauses = []
+                else:
+                    try:
+                        clauses = list(where.clauses)
+                    except AttributeError:
+                        clauses = [where]
             except Exception:
                 return None
 
             for clause in clauses:
-                left = getattr(clause, "left", None)
-                right = getattr(clause, "right", None)
-                if left is not None and right is not None and getattr(left, "key", None) == "id":
-                    return getattr(right, "value", None)
+                try:
+                    left = clause.left
+                    right = clause.right
+                except AttributeError:
+                    continue
+                try:
+                    key = left.key
+                except AttributeError:
+                    continue
+                if key == "id":
+                    try:
+                        return right.value
+                    except AttributeError:
+                        return None
             return None
 
         def _scalar_side_effect(stmt):
