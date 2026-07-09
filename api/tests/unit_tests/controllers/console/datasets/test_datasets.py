@@ -31,6 +31,7 @@ from controllers.console.datasets.datasets import (
     DatasetUseCheckApi,
 )
 from controllers.console.datasets.error import DatasetInUseError, DatasetNameDuplicateError, IndexingEstimateError
+from core.entities.knowledge_entities import IndexingEstimate
 from core.errors.error import LLMBadRequestError, ProviderTokenNotInitError
 from core.provider_manager import ProviderManager
 from core.rag.index_processor.constant.index_type import IndexStructureType
@@ -939,10 +940,11 @@ class TestDatasetIndexingEstimateApi:
         method = unwrap(api.post)
         payload = self._base_payload()
         mock_file = self._upload_file()
-        mock_response = MagicMock()
-        mock_response.model_dump.return_value = {"tokens": 100}
         session = MagicMock()
         session.scalars.return_value.all.return_value = [mock_file]
+
+        mock_response = IndexingEstimate(total_segments=100, preview=[])
+
         with (
             app.test_request_context("/"),
             patch.object(type(console_ns), "payload", new_callable=PropertyMock, return_value=payload),
@@ -951,7 +953,13 @@ class TestDatasetIndexingEstimateApi:
         ):
             response, status = method(api, session, "tenant-1")
         assert status == 200
-        assert response == {"tokens": 100}
+        assert response == {
+            "tokens": 0,
+            "total_price": 0,
+            "currency": "USD",
+            "total_segments": 100,
+            "preview": [],
+        }
 
     def test_post_file_not_found(self, app: Flask):
         api = DatasetIndexingEstimateApi()
