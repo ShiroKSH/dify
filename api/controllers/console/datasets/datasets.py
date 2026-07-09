@@ -452,12 +452,12 @@ class DatasetListApi(Resource):
 
         if query.ids:
             datasets, total = DatasetService.get_datasets_by_ids(
-                session,
                 query.ids,
                 current_tenant_id,
                 user=current_user,
                 accessible_dataset_ids=accessible_dataset_ids,
                 include_own_datasets=include_own_datasets,
+                session=session,
             )
         else:
             datasets, total = DatasetService.get_datasets(
@@ -892,14 +892,14 @@ class DatasetIndexingEstimateApi(Resource):
         indexing_runner = IndexingRunner()
         try:
             response = indexing_runner.indexing_estimate(
-                session,
-                current_tenant_id,
-                extract_settings,
-                args["process_rule"],
-                args["doc_form"],
-                args["doc_language"],
-                args["dataset_id"],
-                args["indexing_technique"],
+                tenant_id=current_tenant_id,
+                extract_settings=extract_settings,
+                tmp_processing_rule=args["process_rule"],
+                doc_form=args["doc_form"],
+                doc_language=args["doc_language"],
+                dataset_id=args["dataset_id"],
+                indexing_technique=args["indexing_technique"],
+                session=session,
             )
         except LLMBadRequestError:
             raise ProviderNotInitializeError(

@@ -83,7 +83,7 @@ class OAuthServerService:
         return token
 
     @staticmethod
-    def validate_oauth_access_token(session: Session, client_id: str, token: str) -> Account | None:
+    def validate_oauth_access_token(client_id: str, token: str, session: Session) -> Account | None:
         redis_key = OAUTH_ACCESS_TOKEN_REDIS_KEY.format(client_id=client_id, token=token)
         user_account_id = redis_client.get(redis_key)
         if not user_account_id:

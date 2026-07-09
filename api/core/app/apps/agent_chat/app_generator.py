@@ -38,47 +38,47 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
     def generate(
         self,
         *,
-        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
         invoke_from: InvokeFrom,
         streaming: Literal[False],
+        session: Session,
     ) -> Mapping[str, Any]: ...
 
     @overload
     def generate(
         self,
         *,
-        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
         invoke_from: InvokeFrom,
         streaming: Literal[True],
+        session: Session,
     ) -> Generator[Mapping | str, None, None]: ...
 
     @overload
     def generate(
         self,
         *,
-        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
         invoke_from: InvokeFrom,
         streaming: bool,
+        session: Session,
     ) -> Mapping | Generator[Mapping | str, None, None]: ...
 
     def generate(
         self,
         *,
-        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
         invoke_from: InvokeFrom,
         streaming: bool = True,
+        session: Session,
     ) -> Mapping | Generator[Mapping | str, None, None]:
         """
         Generate App response.
@@ -125,9 +125,9 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
 
             # validate config
             override_model_config_dict = AgentChatAppConfigManager.config_validate(
-                session=session,
                 tenant_id=app_model.tenant_id,
                 config=args["model_config"],
+                session=session,
             )
 
             # always enable retriever resource in debugger mode
@@ -260,11 +260,11 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
                 runner = AgentChatAppRunner()
                 with create_session() as session:
                     runner.run(
-                        session=session,
                         application_generate_entity=application_generate_entity,
                         queue_manager=queue_manager,
                         conversation=conversation,
                         message=message,
+                        session=session,
                     )
                     session.commit()
             except GenerateTaskStoppedError:

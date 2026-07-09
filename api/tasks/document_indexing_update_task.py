@@ -56,7 +56,11 @@ def document_indexing_update_task(dataset_id: str, document_id: str):
                 index_processor = IndexProcessorFactory(index_type).init_index_processor()
                 if index_node_ids:
                     index_processor.clean(
-                        session, dataset, index_node_ids, with_keywords=True, delete_child_chunks=True
+                        dataset,
+                        index_node_ids,
+                        with_keywords=True,
+                        delete_child_chunks=True,
+                        session=session,
                     )
                     end_at = time.perf_counter()
                     logger.info(
@@ -86,7 +90,7 @@ def document_indexing_update_task(dataset_id: str, document_id: str):
                 session.flush()
 
             indexing_runner = IndexingRunner()
-            indexing_runner.run(session, [document])
+            indexing_runner.run([document], session)
             session.commit()
 
             end_at = time.perf_counter()

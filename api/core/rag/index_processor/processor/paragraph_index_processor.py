@@ -73,7 +73,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
 
     @override
     def transform(
-        self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs
+        self, documents: list[Document], current_user: Account | None = None, *, session: Session, **kwargs
     ) -> list[Document]:
         process_rule = kwargs.get("process_rule")
         if not process_rule:
@@ -111,7 +111,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                         document_node.metadata["doc_id"] = doc_id
                         document_node.metadata["doc_hash"] = hash
                     multimodal_documents = (
-                        self._get_content_files(session, document_node, current_user)
+                        self._get_content_files(document_node, current_user, session=session)
                         if document_node.metadata
                         else None
                     )
@@ -146,13 +146,13 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
             keywords_list = kwargs.get("keywords_list")
             keyword = Keyword(dataset)
             if keywords_list and len(keywords_list) > 0:
-                keyword.add_texts(session, documents, keywords_list=keywords_list)
+                keyword.add_texts(documents, session, keywords_list=keywords_list)
             else:
-                keyword.add_texts(session, documents)
+                keyword.add_texts(documents, session)
 
     @override
     def clean(
-        self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs
+        self, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, *, session: Session, **kwargs
     ) -> None:
         # Note: Summary indexes are now disabled (not deleted) when segments are disabled.
         # This method is called for actual deletion scenarios (e.g., when segment is deleted).
@@ -170,10 +170,10 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                 ).all()
                 segment_ids = [segment.id for segment in segments]
                 if segment_ids:
-                    SummaryIndexService.delete_summaries_for_segments(session, dataset, segment_ids)
+                    SummaryIndexService.delete_summaries_for_segments(dataset, segment_ids, session=session)
             else:
                 # Delete all summaries for the dataset
-                SummaryIndexService.delete_summaries_for_segments(session, dataset, None)
+                SummaryIndexService.delete_summaries_for_segments(dataset, None, session=session)
 
         if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
             vector = Vector(dataset)
@@ -185,12 +185,12 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
         if with_keywords:
             keyword = Keyword(dataset)
             if node_ids:
-                keyword.delete_by_ids(session, node_ids)
+                keyword.delete_by_ids(node_ids, session)
             else:
                 keyword.delete()
 
     @override
-    def index(self, session: Session, dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
+    def index(self, dataset: Dataset, document: DatasetDocument, chunks: Any, session: Session) -> None:
         documents: list[Any] = []
         all_multimodal_documents: list[Any] = []
         if isinstance(chunks, list):
@@ -202,7 +202,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                     "doc_hash": helper.generate_text_hash(content),
                 }
                 doc = Document(page_content=content, metadata=metadata)
-                attachments = self._get_content_files(session, doc)
+                attachments = self._get_content_files(doc, session=session)
                 if attachments:
                     doc.attachments = attachments
                     all_multimodal_documents.extend(attachments)
@@ -237,7 +237,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                     account = AccountService.load_user(document.created_by, session)
                     if not account:
                         raise ValueError("Invalid account")
-                    doc.attachments = self._get_content_files(session, doc, current_user=account)
+                    doc.attachments = self._get_content_files(doc, current_user=account, session=session)
                     if doc.attachments:
                         all_multimodal_documents.extend(doc.attachments)
                 documents.append(doc)
@@ -253,7 +253,7 @@ class ParagraphIndexProcessor(BaseIndexProcessor):
                     vector.create_multimodal(all_multimodal_documents)
             elif dataset.indexing_technique == IndexTechniqueType.ECONOMY:
                 keyword = Keyword(dataset)
-                keyword.add_texts(session, documents)
+                keyword.add_texts(documents, session)
 
     @override
     def format_preview(self, chunks: Any) -> ParagraphFormatPreviewDict:

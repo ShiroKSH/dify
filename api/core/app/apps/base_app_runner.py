@@ -361,12 +361,12 @@ class AppRunner:
 
     def _handle_multimodal_image_content(
         self,
-        session: Session,
         content: ImagePromptMessageContent,
         message_id: str,
         user_id: str,
         tenant_id: str,
         queue_manager: AppQueueManager,
+        session: Session,
     ):
         """
         Handle multimodal image content from LLM response.
@@ -538,7 +538,7 @@ class AppRunner:
         )
 
     def query_app_annotations_to_reply(
-        self, session: Session, app_record: App, message: Message, query: str, user_id: str, invoke_from: InvokeFrom
+        self, app_record: App, message: Message, query: str, user_id: str, invoke_from: InvokeFrom, session: Session
     ) -> MessageAnnotation | None:
         """
         Query app annotations to reply
@@ -551,10 +551,10 @@ class AppRunner:
         """
         annotation_reply_feature = AnnotationReplyFeature()
         return annotation_reply_feature.query(
-            session=session,
             app_record=app_record,
             message=message,
             query=query,
             user_id=user_id,
             invoke_from=invoke_from,
+            session=session,
         )

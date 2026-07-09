@@ -131,7 +131,7 @@ def test_trial_dataset_list_preserves_slim_dataset_fields(app: Flask):
     ):
         result = method(api, session, app_model)
 
-    get_datasets.assert_called_once_with(session, ["dataset-1"], "tenant-1")
+    get_datasets.assert_called_once_with(["dataset-1"], "tenant-1", session=session)
     assert result == {
         "data": [
             {

@@ -43,7 +43,7 @@ def handle(sender, **kwargs):
                 session.add(document)
             session.flush()
 
-            indexing_runner.run(session, documents)
+            indexing_runner.run(documents, session)
             session.commit()
         end_at = time.perf_counter()
         logger.info(click.style(f"Processed dataset: {dataset_id} latency: {end_at - start_at}", fg="green"))

@@ -142,7 +142,11 @@ def _duplicate_document_indexing_task(dataset_id: str, document_ids: Sequence[st
 
                     # delete from vector index
                     index_processor.clean(
-                        session, dataset, index_node_ids, with_keywords=True, delete_child_chunks=True
+                        dataset,
+                        index_node_ids,
+                        with_keywords=True,
+                        delete_child_chunks=True,
+                        session=session,
                     )
 
                     segment_ids = [segment.id for segment in segments]
@@ -157,7 +161,7 @@ def _duplicate_document_indexing_task(dataset_id: str, document_ids: Sequence[st
             session.flush()
 
             indexing_runner = IndexingRunner()
-            indexing_runner.run(session, list(documents))
+            indexing_runner.run(list(documents), session)
             session.commit()
             end_at = time.perf_counter()
             logger.info(click.style(f"Processed dataset: {dataset_id} latency: {end_at - start_at}", fg="green"))

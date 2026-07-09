@@ -27,7 +27,7 @@ def test_post_updates_app_model_config_for_chat(app: Flask, monkeypatch: pytest.
     monkeypatch.setattr(
         model_config_module.AppModelConfigService,
         "validate_configuration",
-        lambda _session, **_kwargs: {"pre_prompt": "hi"},
+        lambda **_kwargs: {"pre_prompt": "hi"},
     )
     session = MagicMock()
 
@@ -86,7 +86,7 @@ def test_post_encrypts_agent_tool_parameters(app: Flask, monkeypatch: pytest.Mon
     monkeypatch.setattr(
         model_config_module.AppModelConfigService,
         "validate_configuration",
-        lambda _session, **_kwargs: {
+        lambda **_kwargs: {
             "pre_prompt": "hi",
             "agent_mode": {
                 "enabled": True,

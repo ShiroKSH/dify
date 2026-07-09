@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 class AnnotationReplyFeature:
     def query(
-        self, session: Session, app_record: App, message: Message, query: str, user_id: str, invoke_from: InvokeFrom
+        self, app_record: App, message: Message, query: str, user_id: str, invoke_from: InvokeFrom, session: Session
     ) -> MessageAnnotation | None:
         """
         Query app annotations to reply
@@ -66,7 +66,7 @@ class AnnotationReplyFeature:
             if documents and documents[0].metadata:
                 annotation_id = documents[0].metadata["annotation_id"]
                 score = documents[0].metadata["score"]
-                annotation = AppAnnotationService.get_annotation_by_id(session, annotation_id)
+                annotation = AppAnnotationService.get_annotation_by_id(annotation_id, session)
                 if annotation:
                     if invoke_from in {InvokeFrom.SERVICE_API, InvokeFrom.WEB_APP}:
                         from_source = ConversationFromSource.API
@@ -75,7 +75,6 @@ class AnnotationReplyFeature:
 
                     # insert annotation history
                     AppAnnotationService.add_annotation_history(
-                        session,
                         annotation.id,
                         app_record.id,
                         annotation.question_text,
@@ -85,6 +84,7 @@ class AnnotationReplyFeature:
                         message.id,
                         from_source,
                         score,
+                        session,
                     )
 
                     return annotation

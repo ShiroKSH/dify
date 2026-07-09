@@ -52,8 +52,8 @@ class TestDocumentIndexingTasks:
             }
 
     def _runner_documents_arg(self, mock_external_service_dependencies) -> list[Document]:
-        """Return the document batch passed after the explicit session argument."""
-        return mock_external_service_dependencies["indexing_runner_instance"].run.call_args.args[1]
+        """Return the document batch passed to the runner."""
+        return mock_external_service_dependencies["indexing_runner_instance"].run.call_args.args[0]
 
     def _assert_documents_waiting(self, db_session_with_containers: Session, document_ids: list[str]) -> None:
         """Assert target documents remain unchanged when indexing transaction rolls back."""

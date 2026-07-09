@@ -30,10 +30,10 @@ class CompletionAppRunner(AppRunner):
 
     def run(
         self,
-        session: Session,
         application_generate_entity: CompletionAppGenerateEntity,
         queue_manager: AppQueueManager,
         message: Message,
+        session: Session,
     ):
         """
         Run application

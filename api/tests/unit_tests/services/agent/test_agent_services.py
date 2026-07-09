@@ -4344,7 +4344,7 @@ def test_dataset_rows_filters_malformed_ids(monkeypatch: pytest.MonkeyPatch):
     (placeholder semantics), never reach the UUID-typed dataset query (E2E 500)."""
     captured = {}
 
-    def fake_get_datasets_by_ids(_session, ids, tenant_id):
+    def fake_get_datasets_by_ids(ids, tenant_id, *, session):
         captured["ids"] = ids
         return [], 0
 
@@ -4395,7 +4395,7 @@ def test_dataset_rows_filters_malformed_ids(monkeypatch: pytest.MonkeyPatch):
 def test_composer_save_rejects_malformed_knowledge_dataset_ids(monkeypatch: pytest.MonkeyPatch, variant, save_call):
     captured = {"calls": 0}
 
-    def fake_get_datasets_by_ids(_session, ids, tenant_id):
+    def fake_get_datasets_by_ids(ids, tenant_id, *, session):
         captured["calls"] += 1
         captured["ids"] = ids
         captured["tenant_id"] = tenant_id
@@ -4464,7 +4464,7 @@ def test_composer_save_rejects_missing_or_out_of_scope_knowledge_datasets(
     captured = {}
     missing_dataset_id = "550e8400-e29b-41d4-a716-446655440000"
 
-    def fake_get_datasets_by_ids(_session, ids, tenant_id):
+    def fake_get_datasets_by_ids(ids, tenant_id, *, session):
         captured["ids"] = ids
         captured["tenant_id"] = tenant_id
         return [], 0

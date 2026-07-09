@@ -70,7 +70,7 @@ class CompletionAppConfigManager(BaseAppConfigManager):
         return app_config
 
     @classmethod
-    def config_validate(cls, session: Session, tenant_id: str, config: dict[str, Any]) -> AppModelConfigDict:
+    def config_validate(cls, tenant_id: str, config: dict[str, Any], session: Session) -> AppModelConfigDict:
         """
         Validate for completion app model config
 
@@ -99,7 +99,7 @@ class CompletionAppConfigManager(BaseAppConfigManager):
 
         # dataset_query_variable
         config, current_related_config_keys = DatasetConfigManager.validate_and_set_defaults(
-            session, tenant_id, app_mode, config
+            tenant_id, app_mode, config, session
         )
         related_config_keys.extend(current_related_config_keys)
 

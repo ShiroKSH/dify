@@ -161,7 +161,7 @@ class TestOAuthServerServiceTokenOperations:
         mock_redis.get.return_value = None
         session = MagicMock()
 
-        result = OAuthServerService.validate_oauth_access_token(db_session_with_containers, "client-1", "missing-token")
+        result = OAuthServerService.validate_oauth_access_token("client-1", "missing-token", db_session_with_containers)
 
         assert result is None
 
@@ -171,7 +171,7 @@ class TestOAuthServerServiceTokenOperations:
 
         with patch("services.oauth_server.AccountService.load_user", return_value=expected_user) as mock_load:
             result = OAuthServerService.validate_oauth_access_token(
-                db_session_with_containers, "client-1", "access-token"
+                "client-1", "access-token", db_session_with_containers
             )
 
         assert result is expected_user

@@ -63,8 +63,8 @@ class TestDuplicateDocumentIndexingTasks:
             }
 
     def _runner_documents_arg(self, mock_external_service_dependencies) -> list[Document]:
-        """Return the document batch passed after the explicit session argument."""
-        return mock_external_service_dependencies["indexing_runner_instance"].run.call_args.args[1]
+        """Return the document batch passed to the runner."""
+        return mock_external_service_dependencies["indexing_runner_instance"].run.call_args.args[0]
 
     def _assert_documents_waiting(self, db_session_with_containers: Session, document_ids: list[str]) -> None:
         """Assert target documents remain unchanged when indexing transaction rolls back."""
@@ -630,10 +630,10 @@ class TestDuplicateDocumentIndexingTasks:
         _duplicate_document_indexing_task(dataset.id, document_ids)
 
         # Assert: Verify IndexingRunner was called with empty list
-        # Note: The actual implementation does call run(session, []) with empty list
+        # Note: The actual implementation does call run([]) with an empty list.
         mock_external_service_dependencies["indexing_runner"].assert_called_once()
         mock_external_service_dependencies["indexing_runner_instance"].run.assert_called_once()
-        assert mock_external_service_dependencies["indexing_runner_instance"].run.call_args.args[1] == []
+        assert mock_external_service_dependencies["indexing_runner_instance"].run.call_args.args[0] == []
 
     def test_deprecated_duplicate_document_indexing_task_delegates_to_core(
         self, db_session_with_containers: Session, mock_external_service_dependencies

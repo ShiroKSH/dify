@@ -347,13 +347,14 @@ class TestDatasetList:
                 patch.object(ProviderManager, "get_configurations", return_value=MagicMock(get_models=lambda **_: [])),
             ):
                 method(api, MagicMock(), "tenant-1", current_user)
-        session = get_datasets_by_ids.call_args.args[0]
+        session = get_datasets_by_ids.call_args.kwargs["session"]
         assert isinstance(session, MagicMock)
-        assert get_datasets_by_ids.call_args.args == (session, ["dataset-1"], "tenant-1")
+        assert get_datasets_by_ids.call_args.args == (["dataset-1"], "tenant-1")
         assert get_datasets_by_ids.call_args.kwargs == {
             "user": current_user,
             "accessible_dataset_ids": [],
             "include_own_datasets": False,
+            "session": session,
         }
 
     def test_get_with_tag_ids(self, app: Flask):

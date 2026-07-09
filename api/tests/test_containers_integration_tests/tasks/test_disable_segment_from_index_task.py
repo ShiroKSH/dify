@@ -227,8 +227,8 @@ class TestDisableSegmentFromIndexTask:
         # Verify index processor was called correctly
         mock_index_processor.clean.assert_called_once()
         call_args = mock_index_processor.clean.call_args
-        assert call_args[0][1].id == dataset.id  # Check dataset ID
-        assert call_args[0][2] == [segment.index_node_id]  # Check index node IDs
+        assert call_args[0][0].id == dataset.id  # Check dataset ID
+        assert call_args[0][1] == [segment.index_node_id]  # Check index node IDs
 
         # Verify Redis cache was cleared
         assert redis_client.get(indexing_cache_key) is None
@@ -456,9 +456,9 @@ class TestDisableSegmentFromIndexTask:
         # Verify index processor was called
         mock_index_processor.clean.assert_called_once()
         call_args = mock_index_processor.clean.call_args
-        # Check that the call was made with the correct parameters
-        assert len(call_args[0]) == 3  # Check two arguments were passed
-        assert call_args[0][2] == [segment.index_node_id]  # Check index node IDs
+        # Check that the call was made with the correct parameters.
+        assert len(call_args[0]) == 2
+        assert call_args[0][1] == [segment.index_node_id]  # Check index node IDs
 
         # Verify segment was re-enabled
         db_session_with_containers.refresh(segment)
@@ -504,8 +504,8 @@ class TestDisableSegmentFromIndexTask:
             # Verify correct index processor was initialized
             mock_index_processor.clean.assert_called_once()
             call_args = mock_index_processor.clean.call_args
-            assert call_args[0][1].id == dataset.id  # Check dataset ID
-            assert call_args[0][2] == [segment.index_node_id]  # Check index node IDs
+            assert call_args[0][0].id == dataset.id  # Check dataset ID
+            assert call_args[0][1] == [segment.index_node_id]  # Check index node IDs
 
     def test_disable_segment_redis_cache_handling(self, db_session_with_containers: Session, mock_index_processor):
         """
@@ -629,7 +629,7 @@ class TestDisableSegmentFromIndexTask:
             # Check that clean was called with this segment's dataset and index_node_id
             found = False
             for call in mock_index_processor.clean.call_args_list:
-                if call[0][1].id == dataset.id and call[0][2] == [segment.index_node_id]:
+                if call[0][0].id == dataset.id and call[0][1] == [segment.index_node_id]:
                     found = True
                     break
             assert found, f"Segment {segment.id} was not processed correctly"

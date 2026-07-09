@@ -282,8 +282,8 @@ class TestDeleteSegmentFromIndexTask:
         # from database queries, so we verify the call was made and check the parameters
         assert mock_processor.clean.call_count == 1
         call_args = mock_processor.clean.call_args
-        assert call_args[0][1].id == dataset.id  # Verify dataset ID matches
-        assert call_args[0][2] == index_node_ids  # Verify index node IDs match
+        assert call_args[0][0].id == dataset.id  # Verify dataset ID matches
+        assert call_args[0][1] == index_node_ids  # Verify index node IDs match
         assert call_args[1]["with_keywords"] is True
         assert call_args[1]["delete_child_chunks"] is True
 
@@ -469,8 +469,8 @@ class TestDeleteSegmentFromIndexTask:
             # Verify index processor clean method was called with correct parameters
             assert mock_processor.clean.call_count == 1
             call_args = mock_processor.clean.call_args
-            assert call_args[0][1].id == dataset.id  # Verify dataset ID matches
-            assert call_args[0][2] == index_node_ids  # Verify index node IDs match
+            assert call_args[0][0].id == dataset.id  # Verify dataset ID matches
+            assert call_args[0][1] == index_node_ids  # Verify index node IDs match
             assert call_args[1]["with_keywords"] is True
             assert call_args[1]["delete_child_chunks"] is True
 
@@ -517,8 +517,8 @@ class TestDeleteSegmentFromIndexTask:
         # Verify index processor clean method was called
         assert mock_processor.clean.call_count == 1
         call_args = mock_processor.clean.call_args
-        assert call_args[0][1].id == dataset.id  # Verify dataset ID matches
-        assert call_args[0][2] == index_node_ids  # Verify index node IDs match
+        assert call_args[0][0].id == dataset.id  # Verify dataset ID matches
+        assert call_args[0][1] == index_node_ids  # Verify index node IDs match
         assert call_args[1]["with_keywords"] is True
         assert call_args[1]["delete_child_chunks"] is True
 
@@ -559,8 +559,8 @@ class TestDeleteSegmentFromIndexTask:
         # Verify index processor clean method was called with empty list
         assert mock_processor.clean.call_count == 1
         call_args = mock_processor.clean.call_args
-        assert call_args[0][1].id == dataset.id  # Verify dataset ID matches
-        assert call_args[0][2] == index_node_ids  # Verify index node IDs match (empty list)
+        assert call_args[0][0].id == dataset.id  # Verify dataset ID matches
+        assert call_args[0][1] == index_node_ids  # Verify index node IDs match (empty list)
         assert call_args[1]["with_keywords"] is True
         assert call_args[1]["delete_child_chunks"] is True
 
@@ -603,10 +603,10 @@ class TestDeleteSegmentFromIndexTask:
         # Verify index processor clean method was called with all node IDs
         assert mock_processor.clean.call_count == 1
         call_args = mock_processor.clean.call_args
-        assert call_args[0][1].id == dataset.id  # Verify dataset ID matches
-        assert call_args[0][2] == index_node_ids  # Verify index node IDs match
+        assert call_args[0][0].id == dataset.id  # Verify dataset ID matches
+        assert call_args[0][1] == index_node_ids  # Verify index node IDs match
         assert call_args[1]["with_keywords"] is True
         assert call_args[1]["delete_child_chunks"] is True
 
         # Verify all node IDs were passed
-        assert len(call_args[0][2]) == 50
+        assert len(call_args[0][1]) == 50

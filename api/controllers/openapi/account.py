@@ -47,7 +47,7 @@ class AccountApi(Resource):
         enforce(LIMIT_ME_PER_ACCOUNT, key=f"account:{auth_data.account_id}")
 
         account_id_str = str(auth_data.account_id) if auth_data.account_id else None
-        account = AccountService.get_account_by_id(session, account_id_str) if account_id_str else None
+        account = AccountService.get_account_by_id(account_id_str, session=session) if account_id_str else None
         memberships = TenantService.get_account_memberships(account_id_str, session=session) if account_id_str else []
         default_ws_id = _pick_default_workspace(memberships)
 

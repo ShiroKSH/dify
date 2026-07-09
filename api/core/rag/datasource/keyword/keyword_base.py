@@ -14,11 +14,11 @@ class BaseKeyword(ABC):
         self.dataset = dataset
 
     @abstractmethod
-    def create(self, session: Session, texts: list[Document], **kwargs: Any) -> BaseKeyword:
+    def create(self, texts: list[Document], session: Session, **kwargs: Any) -> BaseKeyword:
         raise NotImplementedError
 
     @abstractmethod
-    def add_texts(self, session: Session, texts: list[Document], **kwargs: Any):
+    def add_texts(self, texts: list[Document], session: Session, **kwargs: Any):
         raise NotImplementedError
 
     @abstractmethod
@@ -26,7 +26,7 @@ class BaseKeyword(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    def delete_by_ids(self, session: Session, ids: list[str], **kwargs: Any):
+    def delete_by_ids(self, ids: list[str], session: Session, **kwargs: Any):
         raise NotImplementedError
 
     @abstractmethod

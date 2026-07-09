@@ -80,7 +80,11 @@ def deal_dataset_index_update_task(dataset_id: str, action: str):
                                 # save vector index
                                 # clean keywords
                                 index_processor.clean(
-                                    session, dataset, None, with_keywords=True, delete_child_chunks=False
+                                    dataset,
+                                    None,
+                                    with_keywords=True,
+                                    delete_child_chunks=False,
+                                    session=session,
                                 )
                                 index_processor.load(dataset, documents, with_keywords=False, session=session)
                             session.execute(
@@ -117,7 +121,9 @@ def deal_dataset_index_update_task(dataset_id: str, action: str):
                     session.commit()
 
                     # clean index
-                    index_processor.clean(session, dataset, None, with_keywords=False, delete_child_chunks=False)
+                    index_processor.clean(
+                        dataset, None, with_keywords=False, delete_child_chunks=False, session=session
+                    )
 
                     for dataset_document in dataset_documents:
                         # update from vector index
@@ -197,7 +203,9 @@ def deal_dataset_index_update_task(dataset_id: str, action: str):
                             session.commit()
                 else:
                     # clean collection
-                    index_processor.clean(session, dataset, None, with_keywords=False, delete_child_chunks=False)
+                    index_processor.clean(
+                        dataset, None, with_keywords=False, delete_child_chunks=False, session=session
+                    )
 
             end_at = time.perf_counter()
             logging.info(

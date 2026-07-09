@@ -52,7 +52,7 @@ class QAIndexProcessor(BaseIndexProcessor):
 
     @override
     def transform(
-        self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs
+        self, documents: list[Document], current_user: Account | None = None, *, session: Session, **kwargs
     ) -> list[Document]:
         preview = kwargs.get("preview")
         process_rule = kwargs.get("process_rule")
@@ -159,7 +159,7 @@ class QAIndexProcessor(BaseIndexProcessor):
 
     @override
     def clean(
-        self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs
+        self, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, *, session: Session, **kwargs
     ) -> None:
         # Note: Summary indexes are now disabled (not deleted) when segments are disabled.
         # This method is called for actual deletion scenarios (e.g., when segment is deleted).
@@ -178,10 +178,10 @@ class QAIndexProcessor(BaseIndexProcessor):
                 ).all()
                 segment_ids = [segment.id for segment in segments]
                 if segment_ids:
-                    SummaryIndexService.delete_summaries_for_segments(session, dataset, segment_ids)
+                    SummaryIndexService.delete_summaries_for_segments(dataset, segment_ids, session=session)
             else:
                 # Delete all summaries for the dataset
-                SummaryIndexService.delete_summaries_for_segments(session, dataset, None)
+                SummaryIndexService.delete_summaries_for_segments(dataset, None, session=session)
 
         vector = Vector(dataset)
         if node_ids:
@@ -190,7 +190,7 @@ class QAIndexProcessor(BaseIndexProcessor):
             vector.delete()
 
     @override
-    def index(self, session: Session, dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
+    def index(self, dataset: Dataset, document: DatasetDocument, chunks: Any, session: Session) -> None:
         qa_chunks = QAStructureChunk.model_validate(chunks)
         documents = []
         for qa_chunk in qa_chunks.qa_chunks:

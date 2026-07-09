@@ -31,7 +31,7 @@ class Jieba(BaseKeyword):
         self._config = KeywordTableConfig()
 
     @override
-    def create(self, session: Session, texts: list[Document], **kwargs: Any) -> BaseKeyword:
+    def create(self, texts: list[Document], session: Session, **kwargs: Any) -> BaseKeyword:
         lock_name = f"keyword_indexing_lock_{self.dataset.id}"
         with redis_client.lock(lock_name, timeout=600):
             keyword_table_handler = JiebaKeywordTableHandler()
@@ -51,7 +51,7 @@ class Jieba(BaseKeyword):
             return self
 
     @override
-    def add_texts(self, session: Session, texts: list[Document], **kwargs: Any):
+    def add_texts(self, texts: list[Document], session: Session, **kwargs: Any):
         lock_name = f"keyword_indexing_lock_{self.dataset.id}"
         with redis_client.lock(lock_name, timeout=600):
             keyword_table_handler = JiebaKeywordTableHandler()
@@ -87,7 +87,7 @@ class Jieba(BaseKeyword):
         return id in set.union(*keyword_table.values())
 
     @override
-    def delete_by_ids(self, session: Session, ids: list[str], **kwargs: Any):
+    def delete_by_ids(self, ids: list[str], session: Session, **kwargs: Any):
         lock_name = f"keyword_indexing_lock_{self.dataset.id}"
         with redis_client.lock(lock_name, timeout=600):
             keyword_table = self._get_dataset_keyword_table(session)

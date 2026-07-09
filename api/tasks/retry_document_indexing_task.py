@@ -89,7 +89,11 @@ def retry_document_indexing_task(dataset_id: str, document_ids: list[str], user_
                         index_node_ids = [segment.index_node_id for segment in segments if segment.index_node_id]
                         # delete from vector index
                         index_processor.clean(
-                            session, dataset, index_node_ids, with_keywords=True, delete_child_chunks=True
+                            dataset,
+                            index_node_ids,
+                            with_keywords=True,
+                            delete_child_chunks=True,
+                            session=session,
                         )
 
                     segment_ids = [segment.id for segment in segments]
@@ -109,7 +113,7 @@ def retry_document_indexing_task(dataset_id: str, document_ids: list[str], user_
                             rag_pipeline_service.retry_error_document(dataset, document, user)
                     else:
                         indexing_runner = IndexingRunner()
-                        indexing_runner.run(session, [document])
+                        indexing_runner.run([document], session)
                     session.commit()
                     redis_client.delete(retry_indexing_cache_key)
                 except Exception as ex:

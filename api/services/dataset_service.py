@@ -377,12 +377,13 @@ class DatasetService:
 
     @staticmethod
     def get_datasets_by_ids(
-        session: Session,
         ids: list[str],
         tenant_id: str,
         user=None,
         accessible_dataset_ids: list[str] | None = None,
         include_own_datasets: bool = False,
+        *,
+        session: Session,
     ):
         # Check if ids is not empty to avoid WHERE false condition
         if not ids or len(ids) == 0:
@@ -3402,7 +3403,7 @@ class SegmentService:
                 keywords = args.get("keywords")
                 keywords_list = [keywords] if keywords is not None else None
                 VectorService.create_segments_vector(
-                    session, keywords_list, [segment_document], dataset, document.doc_form
+                    keywords_list, [segment_document], dataset, document.doc_form, session=session
                 )
             except Exception as e:
                 logger.exception("create segment index failed")
@@ -3491,7 +3492,7 @@ class SegmentService:
                 try:
                     # save vector index
                     VectorService.create_segments_vector(
-                        session, keywords_list, pre_segment_data_list, dataset, document.doc_form
+                        keywords_list, pre_segment_data_list, dataset, document.doc_form, session=session
                     )
                 except Exception as e:
                     logger.exception("create segment index failed")
@@ -3590,12 +3591,12 @@ class SegmentService:
                     processing_rule = session.get(DatasetProcessRule, document.dataset_process_rule_id)
                     if processing_rule:
                         VectorService.generate_child_chunks(
-                            session, segment, document, dataset, embedding_model_instance, processing_rule, True
+                            segment, document, dataset, embedding_model_instance, processing_rule, True, session=session
                         )
                 elif document.doc_form in (IndexStructureType.PARAGRAPH_INDEX, IndexStructureType.QA_INDEX):
                     if args.enabled or keyword_changed:
                         # update segment vector index
-                        VectorService.update_segment_vector(session, args.keywords, segment, dataset)
+                        VectorService.update_segment_vector(args.keywords, segment, dataset, session=session)
                 # update summary index if summary is provided and has changed
                 if args.summary is not None:
                     # When user manually provides summary, allow saving even if summary_index_setting doesn't exist
@@ -3695,11 +3696,11 @@ class SegmentService:
                     processing_rule = session.get(DatasetProcessRule, document.dataset_process_rule_id)
                     if processing_rule:
                         VectorService.generate_child_chunks(
-                            session, segment, document, dataset, embedding_model_instance, processing_rule, True
+                            segment, document, dataset, embedding_model_instance, processing_rule, True, session=session
                         )
                 elif document.doc_form in (IndexStructureType.PARAGRAPH_INDEX, IndexStructureType.QA_INDEX):
                     # update segment vector index
-                    VectorService.update_segment_vector(session, args.keywords, segment, dataset)
+                    VectorService.update_segment_vector(args.keywords, segment, dataset, session=session)
                 # Handle summary index when content changed
                 if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
                     from models.dataset import DocumentSegmentSummary
@@ -3779,7 +3780,7 @@ class SegmentService:
                                     logger.exception("Failed to regenerate summary for segment %s", segment.id)
                                     # Don't fail the entire update if summary regeneration fails
             # update multimodel vector index
-            VectorService.update_multimodel_vector(session, segment, args.attachment_ids or [], dataset)
+            VectorService.update_multimodel_vector(segment, args.attachment_ids or [], dataset, session=session)
         except Exception as e:
             logger.exception("update segment index failed")
             segment.enabled = False
@@ -4110,13 +4111,14 @@ class SegmentService:
     @classmethod
     def get_child_chunks(
         cls,
-        session: Session,
         segment_id: str,
         document_id: str,
         dataset_id: str,
         page: int,
         limit: int,
         keyword: str | None = None,
+        *,
+        session: Session,
     ):
         assert isinstance(current_user, Account)
 
@@ -4145,7 +4147,7 @@ class SegmentService:
 
     @classmethod
     def get_child_chunk_by_segment_ref(
-        cls, session: Session, child_chunk_id: str, segment_ref: SegmentRef
+        cls, child_chunk_id: str, segment_ref: SegmentRef, session: Session
     ) -> ChildChunk | None:
         """Get a child chunk through the full tenant/dataset/document/segment chain."""
         result = session.scalar(
@@ -4164,13 +4166,14 @@ class SegmentService:
     @classmethod
     def get_segments(
         cls,
-        session: Session,
         document_id: str,
         tenant_id: str,
         status_list: list[str] | None = None,
         keyword: str | None = None,
         page: int = 1,
         limit: int = 20,
+        *,
+        session: Session,
     ):
         """Get segments for a document with optional filtering."""
         query = select(DocumentSegment).where(
@@ -4201,7 +4204,7 @@ class SegmentService:
         return result if isinstance(result, DocumentSegment) else None
 
     @classmethod
-    def get_segment_by_ref(cls, session: Session, segment_ref: SegmentRef) -> DocumentSegment | None:
+    def get_segment_by_ref(cls, segment_ref: SegmentRef, session: Session) -> DocumentSegment | None:
         """Get a segment through the full tenant/dataset/document ownership chain."""
         result = session.scalar(
             select(DocumentSegment)

@@ -385,12 +385,12 @@ class DataSourceNotionIndexingEstimateApi(Resource):
                 extract_settings.append(extract_setting)
         indexing_runner = IndexingRunner()
         response = indexing_runner.indexing_estimate(
-            session,
-            current_tenant_id,
-            extract_settings,
-            args["process_rule"],
-            args["doc_form"],
-            args["doc_language"],
+            tenant_id=current_tenant_id,
+            extract_settings=extract_settings,
+            tmp_processing_rule=args["process_rule"],
+            doc_form=args["doc_form"],
+            doc_language=args["doc_language"],
+            session=session,
         )
         return dump_response(IndexingEstimate, response), 200
 

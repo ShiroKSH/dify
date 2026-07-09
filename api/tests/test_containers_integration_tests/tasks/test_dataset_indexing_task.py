@@ -223,8 +223,8 @@ class TestDatasetIndexingTaskIntegration:
         assert opened_ids <= closed_ids
 
     def _runner_documents_arg(self, patched_external_dependencies) -> Sequence[Document]:
-        """Return the document batch passed after the explicit session argument."""
-        return patched_external_dependencies["indexing_runner_instance"].run.call_args.args[1]
+        """Return the document batch passed to the runner."""
+        return patched_external_dependencies["indexing_runner_instance"].run.call_args.args[0]
 
     def test_legacy_document_indexing_task_still_works(
         self, db_session_with_containers: Session, patched_external_dependencies

@@ -30,7 +30,7 @@ from services.errors.knowledge_retrieval import ExternalKnowledgeRetrievalError
 class ExternalDatasetService:
     @staticmethod
     def get_external_knowledge_apis(
-        session: Session, page, per_page, tenant_id, search=None
+        page, per_page, tenant_id, search=None, *, session: Session
     ) -> tuple[list[ExternalKnowledgeApis], int | None]:
         query = (
             select(ExternalKnowledgeApis)

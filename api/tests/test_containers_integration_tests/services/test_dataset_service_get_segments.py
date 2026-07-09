@@ -174,7 +174,7 @@ class TestSegmentServiceGetSegments:
 
         # Act
         items, total = SegmentService.get_segments(
-            db_session_with_containers, document_id=document.id, tenant_id=tenant.id, page=1, limit=20
+            document_id=document.id, tenant_id=tenant.id, page=1, limit=20, session=db_session_with_containers
         )
 
         # Assert
@@ -228,10 +228,10 @@ class TestSegmentServiceGetSegments:
 
         # Act
         items, total = SegmentService.get_segments(
-            db_session_with_containers,
             document_id=document.id,
             tenant_id=tenant.id,
             status_list=["completed", "indexing"],
+            session=db_session_with_containers,
         )
 
         # Assert
@@ -276,7 +276,7 @@ class TestSegmentServiceGetSegments:
 
         # Act
         items, total = SegmentService.get_segments(
-            db_session_with_containers, document_id=document.id, tenant_id=tenant.id, status_list=[]
+            document_id=document.id, tenant_id=tenant.id, status_list=[], session=db_session_with_containers
         )
 
         # Assert — empty status_list should return all segments (no status filter applied)
@@ -319,7 +319,7 @@ class TestSegmentServiceGetSegments:
 
         # Act
         items, total = SegmentService.get_segments(
-            db_session_with_containers, document_id=document.id, tenant_id=tenant.id, keyword="search term"
+            document_id=document.id, tenant_id=tenant.id, keyword="search term", session=db_session_with_containers
         )
 
         # Assert
@@ -374,7 +374,7 @@ class TestSegmentServiceGetSegments:
 
         # Act
         items, total = SegmentService.get_segments(
-            db_session_with_containers, document_id=document.id, tenant_id=tenant.id
+            document_id=document.id, tenant_id=tenant.id, session=db_session_with_containers
         )
 
         # Assert — segments should be ordered by position ASC
@@ -398,7 +398,7 @@ class TestSegmentServiceGetSegments:
 
         # Act
         items, total = SegmentService.get_segments(
-            db_session_with_containers, document_id=non_existent_doc_id, tenant_id=tenant.id
+            document_id=non_existent_doc_id, tenant_id=tenant.id, session=db_session_with_containers
         )
 
         # Assert
@@ -454,13 +454,13 @@ class TestSegmentServiceGetSegments:
 
         # Act — filter by status=completed AND keyword=important
         items, total = SegmentService.get_segments(
-            db_session_with_containers,
             document_id=document.id,
             tenant_id=tenant.id,
             status_list=["completed"],
             keyword="important",
             page=1,
             limit=10,
+            session=db_session_with_containers,
         )
 
         # Assert — only the first segment matches both filters
@@ -505,10 +505,10 @@ class TestSegmentServiceGetSegments:
 
         # Act
         items, total = SegmentService.get_segments(
-            db_session_with_containers,
             document_id=document.id,
             tenant_id=tenant.id,
             status_list=None,
+            session=db_session_with_containers,
         )
 
         # Assert — None status_list should return all segments
@@ -544,10 +544,10 @@ class TestSegmentServiceGetSegments:
 
         # Act — request limit=200, but max_per_page=100 should cap it
         items, total = SegmentService.get_segments(
-            db_session_with_containers,
             document_id=document.id,
             tenant_id=tenant.id,
             limit=200,
+            session=db_session_with_containers,
         )
 
         # Assert — total is 105, but items per page capped at 100

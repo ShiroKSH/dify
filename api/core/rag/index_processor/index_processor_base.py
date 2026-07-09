@@ -52,7 +52,7 @@ class BaseIndexProcessor(ABC):
 
     @abstractmethod
     def transform(
-        self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs
+        self, documents: list[Document], current_user: Account | None = None, *, session: Session, **kwargs
     ) -> list[Document]:
         raise NotImplementedError
 
@@ -92,12 +92,12 @@ class BaseIndexProcessor(ABC):
 
     @abstractmethod
     def clean(
-        self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs
+        self, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, *, session: Session, **kwargs
     ) -> None:
         raise NotImplementedError
 
     @abstractmethod
-    def index(self, session: Session, dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
+    def index(self, dataset: Dataset, document: DatasetDocument, chunks: Any, session: Session) -> None:
         raise NotImplementedError
 
     @abstractmethod
@@ -144,7 +144,7 @@ class BaseIndexProcessor(ABC):
         return character_splitter
 
     def _get_content_files(
-        self, session: Session, document: Document, current_user: Account | None = None
+        self, document: Document, current_user: Account | None = None, *, session: Session
     ) -> list[AttachmentDocument]:
         """
         Get the content files from the document.

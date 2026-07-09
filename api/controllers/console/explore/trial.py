@@ -830,7 +830,7 @@ class DatasetListApi(Resource):
 
         tenant_id = app_model.tenant_id
         if ids:
-            datasets, total = DatasetService.get_datasets_by_ids(session, ids, tenant_id)
+            datasets, total = DatasetService.get_datasets_by_ids(ids, tenant_id, session=session)
         else:
             raise NeedAddIdsError()
 

@@ -56,13 +56,14 @@ class IndexProcessor:
 
     def index_and_clean(
         self,
-        session: Session,
         dataset_id: str,
         document_id: str,
         original_document_id: str,
         chunks: Mapping[str, Any],
         batch: Any,
         summary_index_setting: SummaryIndexSettingDict | None = None,
+        *,
+        session: Session,
     ) -> IndexingResultDict:
         document = session.scalar(select(Document).where(Document.id == document_id).limit(1))
         if not document:
@@ -90,12 +91,14 @@ class IndexProcessor:
         indexing_start_at = time.perf_counter()
         # delete from vector index
         if index_node_ids:
-            index_processor.clean(session, dataset, index_node_ids, with_keywords=True, delete_child_chunks=True)
+            index_processor.clean(
+                dataset, index_node_ids, with_keywords=True, delete_child_chunks=True, session=session
+            )
             segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.document_id == original_document_id)
             session.execute(segment_delete_stmt)
             session.flush()
 
-        index_processor.index(session, dataset, document, chunks)
+        index_processor.index(dataset, document, chunks, session)
         indexing_end_at = time.perf_counter()
 
         document.indexing_latency = indexing_end_at - indexing_start_at

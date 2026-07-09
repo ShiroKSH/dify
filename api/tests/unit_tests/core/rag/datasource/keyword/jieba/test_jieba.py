@@ -93,11 +93,11 @@ def test_create_indexes_documents_and_returns_self(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(keyword, "_save_dataset_keyword_table", MagicMock())
 
     result = keyword.create(
-        patched_runtime.session,
         [
             Document(page_content="alpha", metadata={"doc_id": "node-1"}),
             SimpleNamespace(page_content="ignored", metadata=None),
         ],
+        patched_runtime.session,
     )
 
     assert result is keyword
@@ -127,7 +127,7 @@ def test_add_texts_supports_keywords_list_and_extract_fallback(monkeypatch: pyte
         Document(page_content="extract-this", metadata={"doc_id": "node-1"}),
         Document(page_content="use-manual", metadata={"doc_id": "node-2"}),
     ]
-    keyword.add_texts(patched_runtime.session, texts, keywords_list=[[], ["manual"]])
+    keyword.add_texts(texts, patched_runtime.session, keywords_list=[[], ["manual"]])
 
     assert keyword._update_segment_keywords.call_count == 2
     first_call = keyword._update_segment_keywords.call_args_list[0].args
@@ -151,7 +151,7 @@ def test_add_texts_without_keywords_list_always_uses_extractor(monkeypatch: pyte
     monkeypatch.setattr(keyword, "_update_segment_keywords", MagicMock())
     monkeypatch.setattr(keyword, "_save_dataset_keyword_table", MagicMock())
 
-    keyword.add_texts(patched_runtime.session, [Document(page_content="content", metadata={"doc_id": "node-1"})])
+    keyword.add_texts([Document(page_content="content", metadata={"doc_id": "node-1"})], patched_runtime.session)
 
     handler.extract_keywords.assert_called_once_with("content", 1)
     assert set(keyword._update_segment_keywords.call_args.args[2]) == {"from-extractor"}
@@ -185,7 +185,7 @@ def test_delete_by_ids_updates_table_when_present(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(keyword, "_delete_ids_from_keyword_table", MagicMock(return_value={"k": {"node-2"}}))
     monkeypatch.setattr(keyword, "_save_dataset_keyword_table", MagicMock())
 
-    keyword.delete_by_ids(patched_runtime.session, ["node-1"])
+    keyword.delete_by_ids(["node-1"], patched_runtime.session)
 
     keyword._get_dataset_keyword_table.assert_called_once_with(patched_runtime.session)
     keyword._delete_ids_from_keyword_table.assert_called_once_with({"k": {"node-1", "node-2"}}, ["node-1"])
@@ -198,7 +198,7 @@ def test_delete_by_ids_saves_none_when_keyword_table_is_missing(monkeypatch: pyt
     monkeypatch.setattr(keyword, "_delete_ids_from_keyword_table", MagicMock())
     monkeypatch.setattr(keyword, "_save_dataset_keyword_table", MagicMock())
 
-    keyword.delete_by_ids(patched_runtime.session, ["node-1"])
+    keyword.delete_by_ids(["node-1"], patched_runtime.session)
 
     keyword._get_dataset_keyword_table.assert_called_once_with(patched_runtime.session)
     keyword._delete_ids_from_keyword_table.assert_not_called()

@@ -670,6 +670,6 @@ class TestInvokeKnowledgeIndex:
             dataset_id, document_id, False, summary_setting
         )
         mock_index_processor.index_and_clean.assert_called_once_with(
-            session, dataset_id, document_id, original_document_id, chunks, batch, summary_setting
+            dataset_id, document_id, original_document_id, chunks, batch, summary_setting, session=session
         )
         assert result == {"status": "indexed"}

@@ -2623,7 +2623,7 @@ class TestSessionInjectedGetters:
         sentinel_account = MagicMock(spec=Account)
         mock_session.get.return_value = sentinel_account
 
-        result = AccountService.get_account_by_id(mock_session, "user-123")
+        result = AccountService.get_account_by_id("user-123", mock_session)
 
         assert result is sentinel_account
         mock_session.get.assert_called_once_with(Account, "user-123")
@@ -2633,7 +2633,7 @@ class TestSessionInjectedGetters:
         mock_session = MagicMock()
         mock_session.get.return_value = None
 
-        assert AccountService.get_account_by_id(mock_session, "missing") is None
+        assert AccountService.get_account_by_id("missing", mock_session) is None
 
     @pytest.mark.parametrize("sqlite_session", [(Account,)], indirect=True)
     def test_get_account_by_email_returns_scalar_or_none(self, sqlite_session: Session):

@@ -138,7 +138,7 @@ def _get_segment_for_document(
         raise NotFound("Document not found.")
 
     segment_ref = DatasetRefService.create_segment_ref(document_ref, segment_id)
-    segment = SegmentService.get_segment_by_ref(session, segment_ref)
+    segment = SegmentService.get_segment_by_ref(segment_ref, session=session)
     if not segment:
         raise NotFound("Segment not found.")
     return segment_ref, segment
@@ -640,7 +640,13 @@ class ChildChunkApi(DatasetApiResource):
         keyword = args.keyword
 
         child_chunks = SegmentService.get_child_chunks(
-            session, segment_id_str, document_id_str, dataset_id_str, page, limit, keyword
+            segment_id_str,
+            document_id_str,
+            dataset_id_str,
+            page,
+            limit,
+            keyword,
+            session=session,
         )
 
         response = {
@@ -711,7 +717,7 @@ class DatasetChildChunkApi(DatasetApiResource):
 
         child_chunk_id_str = str(child_chunk_id)
         # check child chunk
-        child_chunk = SegmentService.get_child_chunk_by_segment_ref(session, child_chunk_id_str, segment_ref)
+        child_chunk = SegmentService.get_child_chunk_by_segment_ref(child_chunk_id_str, segment_ref, session=session)
         if not child_chunk:
             raise NotFound("Child chunk not found.")
 
@@ -781,7 +787,7 @@ class DatasetChildChunkApi(DatasetApiResource):
 
         child_chunk_id_str = str(child_chunk_id)
         # get child chunk
-        child_chunk = SegmentService.get_child_chunk_by_segment_ref(session, child_chunk_id_str, segment_ref)
+        child_chunk = SegmentService.get_child_chunk_by_segment_ref(child_chunk_id_str, segment_ref, session=session)
         if not child_chunk:
             raise NotFound("Child chunk not found.")
 

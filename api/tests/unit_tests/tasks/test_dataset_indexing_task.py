@@ -423,7 +423,7 @@ class TestBatchProcessing:
 
             # IndexingRunner should be called with all documents
             mock_indexing_runner.run.assert_called_once()
-            call_args = mock_indexing_runner.run.call_args[0][1]
+            call_args = mock_indexing_runner.run.call_args[0][0]
             assert len(call_args) == len(document_ids)
 
     def test_batch_processing_with_limit_check(self, dataset_id, mock_db_session, mock_dataset, mock_feature_service):
@@ -526,7 +526,7 @@ class TestBatchProcessing:
             _document_indexing(dataset_id, document_ids)
 
             # Assert - IndexingRunner should still be called with empty list
-            mock_indexing_runner.run.assert_called_once_with(mock_db_session, [])
+            mock_indexing_runner.run.assert_called_once_with([], mock_db_session)
 
 
 # ============================================================================
@@ -930,7 +930,7 @@ class TestAdvancedScenarios:
 
             # Assert - Only 2 documents should be processed (missing one skipped)
             mock_indexing_runner.run.assert_called_once()
-            call_args = mock_indexing_runner.run.call_args[0][1]
+            call_args = mock_indexing_runner.run.call_args[0][0]
             assert len(call_args) == 2  # Only found documents
 
     def test_tenant_queue_with_multiple_concurrent_tasks(
@@ -1165,7 +1165,7 @@ class TestAdvancedScenarios:
 
         # IndexingRunner should be called with all documents
         mock_indexing_runner.run.assert_called_once()
-        call_args = mock_indexing_runner.run.call_args[0][1]
+        call_args = mock_indexing_runner.run.call_args[0][0]
         assert len(call_args) == 100
 
 
@@ -1383,7 +1383,7 @@ class TestPerformanceScenarios:
                 assert doc.indexing_status == IndexingStatus.PARSING
 
             mock_indexing_runner.run.assert_called_once()
-            call_args = mock_indexing_runner.run.call_args[0][1]
+            call_args = mock_indexing_runner.run.call_args[0][0]
             assert len(call_args) == batch_limit
 
     def test_tenant_queue_handles_burst_traffic(self, tenant_id, dataset_id, mock_redis, mock_db_session, mock_dataset):

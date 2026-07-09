@@ -456,7 +456,7 @@ class PluginMigration:
 
     @classmethod
     def install_rag_pipeline_plugins(
-        cls, session: Session, extracted_plugins: str, output_file: str, workers: int = 100
+        cls, extracted_plugins: str, output_file: str, workers: int = 100, *, session: Session
     ) -> None:
         """
         Install rag pipeline plugins.

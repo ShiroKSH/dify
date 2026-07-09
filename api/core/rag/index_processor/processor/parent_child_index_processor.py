@@ -53,7 +53,7 @@ class ParentChildIndexProcessor(BaseIndexProcessor):
 
     @override
     def transform(
-        self, session: Session, documents: list[Document], current_user: Account | None = None, **kwargs
+        self, documents: list[Document], current_user: Account | None = None, *, session: Session, **kwargs
     ) -> list[Document]:
         process_rule = kwargs.get("process_rule")
         if not process_rule:
@@ -96,7 +96,7 @@ class ParentChildIndexProcessor(BaseIndexProcessor):
                             page_content = page_content
                         if len(page_content) > 0:
                             document_node.page_content = page_content
-                            multimodel_documents = self._get_content_files(session, document_node, current_user)
+                            multimodel_documents = self._get_content_files(document_node, current_user, session=session)
                             if multimodel_documents:
                                 document_node.attachments = multimodel_documents
                             # parse document to child nodes
@@ -109,7 +109,7 @@ class ParentChildIndexProcessor(BaseIndexProcessor):
         elif rules.parent_mode == ParentMode.FULL_DOC:
             page_content = "\n".join([document.page_content for document in documents])
             document = Document(page_content=page_content, metadata=documents[0].metadata)
-            multimodel_documents = self._get_content_files(session, document)
+            multimodel_documents = self._get_content_files(document, session=session)
             if multimodel_documents:
                 document.attachments = multimodel_documents
             # parse document to child nodes
@@ -154,7 +154,7 @@ class ParentChildIndexProcessor(BaseIndexProcessor):
 
     @override
     def clean(
-        self, session: Session, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, **kwargs
+        self, dataset: Dataset, node_ids: list[str] | None, with_keywords: bool = True, *, session: Session, **kwargs
     ) -> None:
         # node_ids is segment's node_ids
         # Note: Summary indexes are now disabled (not deleted) when segments are disabled.
@@ -173,10 +173,10 @@ class ParentChildIndexProcessor(BaseIndexProcessor):
                 ).all()
                 segment_ids = [segment.id for segment in segments]
                 if segment_ids:
-                    SummaryIndexService.delete_summaries_for_segments(session, dataset, segment_ids)
+                    SummaryIndexService.delete_summaries_for_segments(dataset, segment_ids, session=session)
             else:
                 # Delete all summaries for the dataset
-                SummaryIndexService.delete_summaries_for_segments(session, dataset, None)
+                SummaryIndexService.delete_summaries_for_segments(dataset, None, session=session)
 
         if dataset.indexing_technique == IndexTechniqueType.HIGH_QUALITY:
             delete_child_chunks = kwargs.get("delete_child_chunks") or False
@@ -261,7 +261,7 @@ class ParentChildIndexProcessor(BaseIndexProcessor):
         return child_nodes
 
     @override
-    def index(self, session: Session, dataset: Dataset, document: DatasetDocument, chunks: Any) -> None:
+    def index(self, dataset: Dataset, document: DatasetDocument, chunks: Any, session: Session) -> None:
         parent_childs = ParentChildStructureChunk.model_validate(chunks)
         documents = []
         for parent_child in parent_childs.parent_child_chunks:
@@ -298,7 +298,7 @@ class ParentChildIndexProcessor(BaseIndexProcessor):
                 account = AccountService.load_user(document.created_by, session)
                 if not account:
                     raise ValueError("Invalid account")
-                doc.attachments = self._get_content_files(session, doc, current_user=account)
+                doc.attachments = self._get_content_files(doc, current_user=account, session=session)
             documents.append(doc)
         if documents:
             # update document parent mode

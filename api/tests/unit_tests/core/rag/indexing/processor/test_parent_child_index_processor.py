@@ -63,10 +63,12 @@ class TestParentChildIndexProcessor:
     def test_transform_validates_process_rule(self, processor: ParentChildIndexProcessor) -> None:
         session = MagicMock()
         with pytest.raises(ValueError, match="No process rule found"):
-            processor.transform(session, [Document(page_content="text", metadata={})], process_rule=None)
+            processor.transform([Document(page_content="text", metadata={})], process_rule=None, session=session)
 
         with pytest.raises(ValueError, match="No rules found in process rule"):
-            processor.transform(session, [Document(page_content="text", metadata={})], process_rule={"mode": "custom"})
+            processor.transform(
+                [Document(page_content="text", metadata={})], process_rule={"mode": "custom"}, session=session
+            )
 
     def test_transform_paragraph_requires_segmentation(self, processor: ParentChildIndexProcessor) -> None:
         rules = SimpleNamespace(parent_mode=ParentMode.PARAGRAPH, segmentation=None)
@@ -76,9 +78,9 @@ class TestParentChildIndexProcessor:
         ):
             with pytest.raises(ValueError, match="No segmentation found in rules"):
                 processor.transform(
-                    MagicMock(),
                     [Document(page_content="text", metadata={})],
                     process_rule={"mode": "custom", "rules": {"enabled": True}},
+                    session=MagicMock(),
                 )
 
     def test_transform_paragraph_builds_parent_and_child_docs(self, processor: ParentChildIndexProcessor) -> None:
@@ -110,10 +112,10 @@ class TestParentChildIndexProcessor:
             patch.object(processor, "_split_child_nodes", return_value=child_docs),
         ):
             result = processor.transform(
-                MagicMock(),
                 [parent_document],
                 process_rule={"mode": "custom", "rules": {"enabled": True}},
                 preview=False,
+                session=MagicMock(),
             )
 
         assert len(result) == 1
@@ -147,10 +149,10 @@ class TestParentChildIndexProcessor:
             patch.object(processor, "_split_child_nodes", return_value=[]),
         ):
             result = processor.transform(
-                MagicMock(),
                 documents,
                 process_rule={"mode": "custom", "rules": {"enabled": True}},
                 preview=True,
+                session=MagicMock(),
             )
 
         assert len(result) == 10
@@ -181,10 +183,10 @@ class TestParentChildIndexProcessor:
             ),
         ):
             result = processor.transform(
-                MagicMock(),
                 docs,
                 process_rule={"mode": "hierarchical", "rules": {"enabled": True}},
                 preview=True,
+                session=MagicMock(),
             )
 
         assert len(result) == 1
@@ -220,11 +222,11 @@ class TestParentChildIndexProcessor:
         ):
             vector = mock_vector_cls.return_value
             processor.clean(
-                session,
                 dataset,
                 ["node-1"],
                 delete_child_chunks=True,
                 precomputed_child_node_ids=["child-1", "child-2"],
+                session=session,
             )
 
         vector.delete_by_ids.assert_called_once_with(["child-1", "child-2"])
@@ -243,7 +245,7 @@ class TestParentChildIndexProcessor:
             patch("core.rag.index_processor.processor.parent_child_index_processor.Vector") as mock_vector_cls,
         ):
             vector = mock_vector_cls.return_value
-            processor.clean(session, dataset, ["node-1"], delete_child_chunks=False)
+            processor.clean(dataset, ["node-1"], delete_child_chunks=False, session=session)
 
         vector.delete_by_ids.assert_called_once_with(["child-1", "child-2"])
 
@@ -254,7 +256,7 @@ class TestParentChildIndexProcessor:
             patch("core.rag.index_processor.processor.parent_child_index_processor.Vector") as mock_vector_cls,
         ):
             vector = mock_vector_cls.return_value
-            processor.clean(session, dataset, None, delete_child_chunks=True)
+            processor.clean(dataset, None, delete_child_chunks=True, session=session)
 
         vector.delete.assert_called_once()
         session.execute.assert_called()
@@ -275,9 +277,9 @@ class TestParentChildIndexProcessor:
             ) as mock_summary,
             patch("core.rag.index_processor.processor.parent_child_index_processor.Vector"),
         ):
-            processor.clean(session, dataset, ["node-1"], delete_summaries=True, precomputed_child_node_ids=[])
+            processor.clean(dataset, ["node-1"], delete_summaries=True, precomputed_child_node_ids=[], session=session)
 
-        mock_summary.assert_called_once_with(session, dataset, ["seg-1"])
+        mock_summary.assert_called_once_with(dataset, ["seg-1"], session=session)
 
     def test_clean_deletes_all_summaries_when_node_ids_missing(
         self, processor: ParentChildIndexProcessor, dataset: Mock
@@ -289,9 +291,9 @@ class TestParentChildIndexProcessor:
             patch("core.rag.index_processor.processor.parent_child_index_processor.Vector"),
         ):
             session = MagicMock()
-            processor.clean(session, dataset, None, delete_summaries=True)
+            processor.clean(dataset, None, delete_summaries=True, session=session)
 
-        mock_summary.assert_called_once_with(session, dataset, None)
+        mock_summary.assert_called_once_with(dataset, None, session=session)
 
     def test_split_child_nodes_requires_subchunk_segmentation(self, processor: ParentChildIndexProcessor) -> None:
         rules = Rule(subchunk_segmentation=None)
@@ -356,7 +358,7 @@ class TestParentChildIndexProcessor:
             ) as mock_store_cls,
             patch("core.rag.index_processor.processor.parent_child_index_processor.Vector") as mock_vector_cls,
         ):
-            processor.index(session, dataset, dataset_document, {"parent_child_chunks": []})
+            processor.index(dataset, dataset_document, {"parent_child_chunks": []}, session)
 
         assert dataset_document.dataset_process_rule_id == "rule-1"
         session.add.assert_called_once_with(dataset_rule)
@@ -398,7 +400,7 @@ class TestParentChildIndexProcessor:
             patch("core.rag.index_processor.processor.parent_child_index_processor.DatasetDocumentStore"),
             patch("core.rag.index_processor.processor.parent_child_index_processor.Vector"),
         ):
-            processor.index(session, dataset, dataset_document, {"parent_child_chunks": []})
+            processor.index(dataset, dataset_document, {"parent_child_chunks": []}, session)
 
         mock_files.assert_called_once()
 
@@ -425,7 +427,7 @@ class TestParentChildIndexProcessor:
             ),
         ):
             with pytest.raises(ValueError, match="Invalid account"):
-                processor.index(MagicMock(), dataset, dataset_document, {"parent_child_chunks": []})
+                processor.index(dataset, dataset_document, {"parent_child_chunks": []}, MagicMock())
 
     def test_format_preview_returns_parent_child_structure(self, processor: ParentChildIndexProcessor) -> None:
         parent_childs = SimpleNamespace(

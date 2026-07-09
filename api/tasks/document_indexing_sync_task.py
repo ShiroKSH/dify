@@ -124,7 +124,11 @@ def document_indexing_sync_task(dataset_id: str, document_id: str):
                 try:
                     index_processor = IndexProcessorFactory(index_type).init_index_processor()
                     index_processor.clean(
-                        session, dataset, index_node_ids, with_keywords=True, delete_child_chunks=True
+                        dataset,
+                        index_node_ids,
+                        with_keywords=True,
+                        delete_child_chunks=True,
+                        session=session,
                     )
                     logger.info(click.style(f"Cleaned vector index for document {document_id}", fg="green"))
                 except Exception:
@@ -148,7 +152,7 @@ def document_indexing_sync_task(dataset_id: str, document_id: str):
 
             logger.info(click.style(f"Deleted segments for document {document_id}", fg="green"))
 
-            indexing_runner.run(session, [document])
+            indexing_runner.run([document], session)
             session.commit()
         end_at = time.perf_counter()
         logger.info(click.style(f"Sync completed for document {document_id} latency: {end_at - start_at}", fg="green"))

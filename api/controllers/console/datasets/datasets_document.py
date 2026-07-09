@@ -614,13 +614,13 @@ class DocumentIndexingEstimateApi(DocumentResource):
 
                 try:
                     estimate_response = indexing_runner.indexing_estimate(
-                        session,
-                        current_tenant_id,
-                        [extract_setting],
-                        data_process_rule_dict,
-                        document.doc_form,
-                        "English",
-                        dataset_id_str,
+                        tenant_id=current_tenant_id,
+                        extract_settings=[extract_setting],
+                        tmp_processing_rule=data_process_rule_dict,
+                        doc_form=document.doc_form,
+                        doc_language="English",
+                        dataset_id=dataset_id_str,
+                        session=session,
                     )
                     return estimate_response.model_dump(), 200
                 except LLMBadRequestError:
@@ -723,13 +723,13 @@ class DocumentBatchIndexingEstimateApi(DocumentResource):
             indexing_runner = IndexingRunner()
             try:
                 response = indexing_runner.indexing_estimate(
-                    session,
-                    current_tenant_id,
-                    extract_settings,
-                    data_process_rule_dict,
-                    document.doc_form,
-                    "English",
-                    dataset_id_str,
+                    tenant_id=current_tenant_id,
+                    extract_settings=extract_settings,
+                    tmp_processing_rule=data_process_rule_dict,
+                    doc_form=document.doc_form,
+                    doc_language="English",
+                    dataset_id=dataset_id_str,
+                    session=session,
                 )
                 return response.model_dump(), 200
             except LLMBadRequestError:

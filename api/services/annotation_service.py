@@ -102,7 +102,7 @@ class AppAnnotationService:
 
     @classmethod
     def up_insert_app_annotation_from_message(
-        cls, session: Session, args: UpsertAnnotationArgs, app_id: str
+        cls, args: UpsertAnnotationArgs, app_id: str, session: Session
     ) -> MessageAnnotation:
         # get app info
         current_user, current_tenant_id = current_account_with_tenant()
@@ -212,7 +212,7 @@ class AppAnnotationService:
         return {"job_id": job_id, "job_status": "waiting"}
 
     @classmethod
-    def get_annotation_list_by_app_id(cls, session: Session, app_id: str, page: int, limit: int, keyword: str):
+    def get_annotation_list_by_app_id(cls, app_id: str, page: int, limit: int, keyword: str, session: Session):
         # get app info
         _, current_tenant_id = current_account_with_tenant()
         app = session.scalar(
@@ -246,7 +246,7 @@ class AppAnnotationService:
         return annotations.items, annotations.total or 0
 
     @classmethod
-    def export_annotation_list_by_app_id(cls, session: Session, app_id: str):
+    def export_annotation_list_by_app_id(cls, app_id: str, session: Session):
         """
         Export all annotations for an app with CSV injection protection.
 
@@ -280,7 +280,7 @@ class AppAnnotationService:
 
     @classmethod
     def insert_app_annotation_directly(
-        cls, session: Session, args: InsertAnnotationArgs, app_id: str
+        cls, args: InsertAnnotationArgs, app_id: str, session: Session
     ) -> MessageAnnotation:
         # get app info
         current_user, current_tenant_id = current_account_with_tenant()
@@ -388,7 +388,7 @@ class AppAnnotationService:
             )
 
     @classmethod
-    def delete_app_annotations_in_batch(cls, session: Session, app_ref: AppRef, annotation_ids: list[str]):
+    def delete_app_annotations_in_batch(cls, app_ref: AppRef, annotation_ids: list[str], session: Session):
         # Fetch annotations and their settings in a single query
         annotations_to_delete = session.execute(
             select(MessageAnnotation, AppAnnotationSetting)
@@ -430,7 +430,7 @@ class AppAnnotationService:
         return {"deleted_count": deleted_count}
 
     @classmethod
-    def batch_import_app_annotations(cls, session: Session, app_id: str, file: FileStorage):
+    def batch_import_app_annotations(cls, app_id: str, file: FileStorage, session: Session):
         """
         Batch import annotations from CSV file with enhanced security checks.
 
@@ -564,7 +564,7 @@ class AppAnnotationService:
         return {"job_id": job_id, "job_status": "waiting", "record_count": len(result)}
 
     @classmethod
-    def get_annotation_hit_histories(cls, session: Session, annotation_ref: AnnotationRef, page, limit):
+    def get_annotation_hit_histories(cls, annotation_ref: AnnotationRef, page, limit, session: Session):
         annotation = cls._get_annotation_by_ref(annotation_ref, session)
 
         if not annotation:
@@ -582,7 +582,7 @@ class AppAnnotationService:
         return annotation_hit_histories.items, annotation_hit_histories.total or 0
 
     @classmethod
-    def get_annotation_by_id(cls, session: Session, annotation_id: str) -> MessageAnnotation | None:
+    def get_annotation_by_id(cls, annotation_id: str, session: Session) -> MessageAnnotation | None:
         annotation = session.get(MessageAnnotation, annotation_id)
 
         if not annotation:
@@ -592,7 +592,6 @@ class AppAnnotationService:
     @classmethod
     def add_annotation_history(
         cls,
-        session: Session,
         annotation_id: str,
         app_id: str,
         annotation_question: str,
@@ -602,6 +601,7 @@ class AppAnnotationService:
         message_id: str,
         from_source: str,
         score: float,
+        session: Session,
     ) -> None:
         # add hit count to annotation
         session.execute(
@@ -626,7 +626,7 @@ class AppAnnotationService:
 
     @classmethod
     def get_app_annotation_setting_by_app_id(
-        cls, session: Session, app_id: str
+        cls, app_id: str, session: Session
     ) -> AnnotationSettingDict | AnnotationSettingDisabledDict:
         _, current_tenant_id = current_account_with_tenant()
         # get app info
@@ -663,7 +663,7 @@ class AppAnnotationService:
 
     @classmethod
     def update_app_annotation_setting(
-        cls, session: Session, app_id: str, annotation_setting_id: str, args: UpdateAnnotationSettingArgs
+        cls, app_id: str, annotation_setting_id: str, args: UpdateAnnotationSettingArgs, session: Session
     ) -> AnnotationSettingDict:
         current_user, current_tenant_id = current_account_with_tenant()
         # get app info
@@ -711,7 +711,7 @@ class AppAnnotationService:
             }
 
     @classmethod
-    def clear_all_annotations(cls, session: Session, app_id: str):
+    def clear_all_annotations(cls, app_id: str, session: Session):
         _, current_tenant_id = current_account_with_tenant()
         app = session.scalar(
             select(App).where(App.id == app_id, App.tenant_id == current_tenant_id, App.status == "normal").limit(1)

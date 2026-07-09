@@ -53,21 +53,21 @@ class TestAppModelConfigService:
         session = MagicMock()
 
         result = AppModelConfigService.validate_configuration(
-            session, tenant_id=tenant_id, config=config, app_mode=app_mode
+            tenant_id=tenant_id, config=config, app_mode=app_mode, session=session
         )
 
         assert result == {"manager": selected_manager}
 
         if selected_manager == "chat":
-            mock_chat_validate.assert_called_once_with(session, tenant_id, config)
+            mock_chat_validate.assert_called_once_with(tenant_id, config, session)
             mock_agent_validate.assert_not_called()
             mock_completion_validate.assert_not_called()
         elif selected_manager == "agent":
-            mock_agent_validate.assert_called_once_with(session, tenant_id, config)
+            mock_agent_validate.assert_called_once_with(tenant_id, config, session)
             mock_chat_validate.assert_not_called()
             mock_completion_validate.assert_not_called()
         else:
-            mock_completion_validate.assert_called_once_with(session, tenant_id, config)
+            mock_completion_validate.assert_called_once_with(tenant_id, config, session)
             mock_chat_validate.assert_not_called()
             mock_agent_validate.assert_not_called()
 
@@ -82,10 +82,10 @@ class TestAppModelConfigService:
 
         with pytest.raises(ValueError, match=f"Invalid app mode: {AppMode.WORKFLOW}"):
             AppModelConfigService.validate_configuration(
-                MagicMock(),
                 tenant_id=tenant_id,
                 config=config,
                 app_mode=AppMode.WORKFLOW,
+                session=MagicMock(),
             )
 
         mock_chat_validate.assert_not_called()

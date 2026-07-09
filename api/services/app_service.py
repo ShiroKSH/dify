@@ -175,15 +175,15 @@ class AppService:
 
     @staticmethod
     def get_app_by_id(
-        session: Session,
         app_id: str,
+        session: Session,
     ) -> App | None:
         return session.get(App, app_id)
 
     @staticmethod
     def get_visible_app_by_id(
-        session: Session,
         app_id: str,
+        session: Session,
     ) -> App | None:
         app = session.get(App, app_id)
         if not app or app.status != "normal" or not is_openapi_visible(app):
@@ -192,8 +192,8 @@ class AppService:
 
     @staticmethod
     def find_visible_apps_by_ids(
-        session: Session,
         app_ids: Sequence[str],
+        session: Session,
     ) -> list[App]:
         if not app_ids:
             return []

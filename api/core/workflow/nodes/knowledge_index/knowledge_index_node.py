@@ -132,7 +132,6 @@ class KnowledgeIndexNode(Node[KnowledgeIndexNodeData]):
 
     def _invoke_knowledge_index(
         self,
-        session: Session,
         dataset_id: str,
         document_id: str,
         original_document_id: str,
@@ -140,11 +139,13 @@ class KnowledgeIndexNode(Node[KnowledgeIndexNodeData]):
         batch: Any,
         chunks: Mapping[str, Any],
         summary_index_setting: SummaryIndexSettingDict | None = None,
+        *,
+        session: Session,
     ):
         if not document_id:
             raise KnowledgeIndexNodeError("document_id is required.")
         rst = self.index_processor.index_and_clean(
-            session, dataset_id, document_id, original_document_id, chunks, batch, summary_index_setting
+            dataset_id, document_id, original_document_id, chunks, batch, summary_index_setting, session=session
         )
         self.summary_index_service.generate_and_vectorize_summary(
             dataset_id, document_id, is_preview, summary_index_setting

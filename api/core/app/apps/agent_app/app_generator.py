@@ -555,12 +555,12 @@ class AgentAppGenerator(MessageBasedAppGenerator):
         # annotation reply: a matching annotation answers the turn deterministically.
         if query:
             annotation_reply = AnnotationReplyFeature().query(
-                session=session,
                 app_record=app_model,
                 message=message,
                 query=query,
                 user_id=application_generate_entity.user_id,
                 invoke_from=application_generate_entity.invoke_from,
+                session=session,
             )
             if annotation_reply:
                 queue_manager.publish(

@@ -163,7 +163,7 @@ def _account_service(**overrides) -> SimpleNamespace:
     """AccountService double; ``get_account_by_id`` delegates to the injected
     session (see :func:`_tenant_service`)."""
     methods: dict = {
-        "get_account_by_id": lambda session, account_id: session.get(None, account_id),
+        "get_account_by_id": lambda account_id, *, session: session.get(None, account_id),
     }
     methods.update(overrides)
     return SimpleNamespace(**methods)

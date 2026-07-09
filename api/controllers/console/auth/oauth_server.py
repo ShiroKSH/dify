@@ -134,7 +134,7 @@ def oauth_server_access_token_required[T, **P, R](
 
         with session_factory.create_session() as session:
             account = OAuthServerService.validate_oauth_access_token(
-                session, oauth_provider_app.client_id, access_token
+                oauth_provider_app.client_id, access_token, session
             )
         if not account:
             response = jsonify({"error": "access_token or client_id is invalid"})

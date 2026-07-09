@@ -187,7 +187,7 @@ class ExternalApiTemplateListApi(Resource):
         query = ExternalApiTemplateListQuery.model_validate(request.args.to_dict())
 
         external_knowledge_apis, total = ExternalDatasetService.get_external_knowledge_apis(
-            session, query.page, query.limit, current_tenant_id, query.keyword
+            query.page, query.limit, current_tenant_id, query.keyword, session=session
         )
         response = {
             "data": [item.to_dict() for item in external_knowledge_apis],

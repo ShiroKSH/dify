@@ -113,7 +113,7 @@ def _document_indexing(dataset_id: str, document_ids: Sequence[str]):
                 session.add(document)
             session.flush()
 
-            indexing_runner.run(session, documents)
+            indexing_runner.run(documents, session)
             session.commit()
 
         end_at = time.perf_counter()

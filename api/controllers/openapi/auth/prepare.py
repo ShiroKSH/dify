@@ -24,7 +24,7 @@ def load_app(data: AuthData) -> None:
     except ValueError:
         raise NotFound("app not found")
     with session_factory.create_session() as session:
-        app = AppService.get_app_by_id(session, app_id)
+        app = AppService.get_app_by_id(app_id, session)
     if not app or app.status != AppStatus.NORMAL:
         raise NotFound("app not found")
     data.app = app
@@ -63,7 +63,7 @@ def load_account(data: AuthData) -> None:
     if data.caller is not None:
         return
     with session_factory.create_session() as session:
-        account = AccountService.get_account_by_id(session, str(data.account_id))
+        account = AccountService.get_account_by_id(str(data.account_id), session=session)
     if account is None:
         raise Unauthorized("account not found")
     if data.tenant:

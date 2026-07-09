@@ -107,7 +107,7 @@ class TestChatAppGenerator:
             patch("core.app.apps.chat.app_generator.threading.Thread") as mock_thread,
         ):
             mock_thread.return_value.start.return_value = None
-            result = generator.generate(MagicMock(), app_model, user, args, InvokeFrom.DEBUGGER, streaming=False)
+            result = generator.generate(app_model, user, args, InvokeFrom.DEBUGGER, streaming=False, session=MagicMock())
 
         assert result == {"ok": True}
         assert generate_entity.call_args.kwargs["extras"]["trace_session_id"] == "session-1"
@@ -189,7 +189,7 @@ class TestChatAppRunner:
         with patched_create_session(return_value=None):
             with pytest.raises(ValueError):
                 runner.run(
-                    MagicMock(), app_generate_entity, DummyQueueManager(), SimpleNamespace(), SimpleNamespace(id="m1")
+                    app_generate_entity, DummyQueueManager(), SimpleNamespace(), SimpleNamespace(id="m1"), MagicMock()
                 )
 
     def test_run_moderation_error_direct_output(self):
@@ -222,7 +222,7 @@ class TestChatAppRunner:
             patch.object(ChatAppRunner, "direct_output") as mock_direct,
         ):
             runner.run(
-                MagicMock(), app_generate_entity, DummyQueueManager(), SimpleNamespace(), SimpleNamespace(id="m1")
+                app_generate_entity, DummyQueueManager(), SimpleNamespace(), SimpleNamespace(id="m1"), MagicMock()
             )
 
         mock_direct.assert_called_once()
@@ -260,7 +260,7 @@ class TestChatAppRunner:
             patch.object(ChatAppRunner, "direct_output") as mock_direct,
         ):
             queue_manager = DummyQueueManager()
-            runner.run(MagicMock(), app_generate_entity, queue_manager, SimpleNamespace(), SimpleNamespace(id="m1"))
+            runner.run(app_generate_entity, queue_manager, SimpleNamespace(), SimpleNamespace(id="m1"), MagicMock())
 
         assert any(isinstance(item[0], QueueAnnotationReplyEvent) for item in queue_manager.published)
         mock_direct.assert_called_once()
@@ -296,7 +296,7 @@ class TestChatAppRunner:
             patch.object(ChatAppRunner, "check_hosting_moderation", return_value=True),
         ):
             runner.run(
-                MagicMock(), app_generate_entity, DummyQueueManager(), SimpleNamespace(), SimpleNamespace(id="m1")
+                app_generate_entity, DummyQueueManager(), SimpleNamespace(), SimpleNamespace(id="m1"), MagicMock()
             )
 
     def test_run_closes_scoped_session_before_stream_consumption(self):
@@ -350,7 +350,7 @@ class TestChatAppRunner:
             patch("core.app.apps.chat.app_runner.db.session.close", side_effect=lambda: events.append("close")),
         ):
             model_instance.invoke_llm.side_effect = invoke_llm
-            runner.run(MagicMock(), app_generate_entity, queue_manager, SimpleNamespace(), SimpleNamespace(id="m1"))
+            runner.run(app_generate_entity, queue_manager, SimpleNamespace(), SimpleNamespace(id="m1"), MagicMock())
 
         assert events == ["close", "invoke", "first-chunk"]
         mock_handle.assert_called_once_with(

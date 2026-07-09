@@ -25,11 +25,11 @@ class VectorService:
     @classmethod
     def create_segments_vector(
         cls,
-        session: Session,
         keywords_list: list[list[str]] | None,
         segments: list[DocumentSegment],
         dataset: Dataset,
         doc_form: str,
+        session: Session,
     ):
         """Create vector records for document segments using the caller's active DB session."""
         documents: list[Document] = []
@@ -69,7 +69,13 @@ class VectorService:
                 else:
                     raise ValueError("The knowledge base index technique is not high quality!")
                 cls.generate_child_chunks(
-                    session, segment, dataset_document, dataset, embedding_model_instance, processing_rule, False
+                    segment,
+                    dataset_document,
+                    dataset,
+                    embedding_model_instance,
+                    processing_rule,
+                    False,
+                    session=session,
                 )
             else:
                 rag_document = Document(
@@ -107,7 +113,7 @@ class VectorService:
 
     @classmethod
     def update_segment_vector(
-        cls, session: Session, keywords: list[str] | None, segment: DocumentSegment, dataset: Dataset
+        cls, keywords: list[str] | None, segment: DocumentSegment, dataset: Dataset, session: Session
     ):
         # update segment index task
 
@@ -130,24 +136,25 @@ class VectorService:
         else:
             # update keyword index
             keyword = Keyword(dataset)
-            keyword.delete_by_ids(session, [segment.index_node_id])
+            keyword.delete_by_ids([segment.index_node_id], session)
 
             # save keyword index
             if keywords and len(keywords) > 0:
-                keyword.add_texts(session, [document], keywords_list=[keywords])
+                keyword.add_texts([document], session, keywords_list=[keywords])
             else:
-                keyword.add_texts(session, [document])
+                keyword.add_texts([document], session)
 
     @classmethod
     def generate_child_chunks(
         cls,
-        session: Session,
         segment: DocumentSegment,
         dataset_document: DatasetDocument,
         dataset: Dataset,
         embedding_model_instance: ModelInstance,
         processing_rule: DatasetProcessRule,
         regenerate: bool = False,
+        *,
+        session: Session,
     ):
         """Generate child chunks and persist them with the caller's active DB session."""
         index_processor = IndexProcessorFactory(dataset.doc_form).init_index_processor()
@@ -155,7 +162,11 @@ class VectorService:
         if regenerate:
             # delete child chunks
             index_processor.clean(
-                session, dataset, [segment.index_node_id], with_keywords=True, delete_child_chunks=True
+                dataset,
+                [segment.index_node_id],
+                with_keywords=True,
+                delete_child_chunks=True,
+                session=session,
             )
 
         # generate child chunks
@@ -174,12 +185,12 @@ class VectorService:
         if processing_rule_dict["rules"] is not None:
             processing_rule_dict["rules"]["parent_mode"] = ParentMode.FULL_DOC
         documents = index_processor.transform(
-            session,
             [document],
             embedding_model_instance=embedding_model_instance,
             process_rule=processing_rule_dict,
             tenant_id=dataset.tenant_id,
             doc_language=dataset_document.doc_language,
+            session=session,
         )
         # save child chunks
         if documents and documents[0].children:
@@ -271,7 +282,7 @@ class VectorService:
 
     @classmethod
     def update_multimodel_vector(
-        cls, session: Session, segment: DocumentSegment, attachment_ids: list[str], dataset: Dataset
+        cls, segment: DocumentSegment, attachment_ids: list[str], dataset: Dataset, session: Session
     ):
         if dataset.indexing_technique != IndexTechniqueType.HIGH_QUALITY:
             return

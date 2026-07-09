@@ -302,7 +302,7 @@ class EasyUIBasedGenerateTaskPipeline(BasedGenerateTaskPipeline[EasyUIAppGenerat
                 case QueueAnnotationReplyEvent():
                     annotation_content = None
                     with session_factory.create_session() as session:
-                        annotation = self._message_cycle_manager.handle_annotation_reply(session, event)
+                        annotation = self._message_cycle_manager.handle_annotation_reply(event, session)
                         if annotation:
                             annotation_content = annotation.content
                     if annotation_content:

@@ -150,13 +150,13 @@ class MessageCycleManager:
                     conversation.name = name
                     session.commit()
 
-    def handle_annotation_reply(self, session: Session, event: QueueAnnotationReplyEvent) -> MessageAnnotation | None:
+    def handle_annotation_reply(self, event: QueueAnnotationReplyEvent, session: Session) -> MessageAnnotation | None:
         """
         Handle annotation reply.
         :param event: event
         :return:
         """
-        annotation = AppAnnotationService.get_annotation_by_id(session, event.message_annotation_id)
+        annotation = AppAnnotationService.get_annotation_by_id(event.message_annotation_id, session)
         if annotation:
             account = annotation.account
             self._task_state.metadata.annotation_reply = AnnotationReply(

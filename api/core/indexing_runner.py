@@ -55,7 +55,7 @@ class IndexingRunner:
     def _get_model_manager(tenant_id: str) -> ModelManager:
         return ModelManager.for_tenant(tenant_id=tenant_id)
 
-    def _handle_indexing_error(self, session: Session, document_id: str, error: Exception) -> None:
+    def _handle_indexing_error(self, document_id: str, error: Exception, session: Session) -> None:
         """Handle indexing errors by updating document status."""
         logger.exception("consume document failed")
         document = session.get(DatasetDocument, document_id)
@@ -66,7 +66,7 @@ class IndexingRunner:
             document.stopped_at = naive_utc_now()
             session.flush()
 
-    def run(self, session: Session, dataset_documents: list[DatasetDocument]):
+    def run(self, dataset_documents: list[DatasetDocument], session: Session):
         """Run the indexing process."""
         for dataset_document in dataset_documents:
             document_id = dataset_document.id
@@ -92,7 +92,7 @@ class IndexingRunner:
                 index_type = requeried_document.doc_form
                 index_processor = IndexProcessorFactory(index_type).init_index_processor()
                 # extract
-                text_docs = self._extract(session, index_processor, requeried_document, processing_rule.to_dict())
+                text_docs = self._extract(index_processor, requeried_document, processing_rule.to_dict(), session)
 
                 # transform
                 current_user = session.get(Account, requeried_document.created_by)
@@ -100,35 +100,35 @@ class IndexingRunner:
                     raise ValueError("no current user found")
                 current_user.set_tenant_id(dataset.tenant_id)
                 documents = self._transform(
-                    session,
                     index_processor,
                     dataset,
                     text_docs,
                     requeried_document.doc_language,
                     processing_rule.to_dict(),
                     current_user=current_user,
+                    session=session,
                 )
                 # save segment
-                self._load_segments(session, dataset, requeried_document, documents)
+                self._load_segments(dataset, requeried_document, documents, session)
 
                 # load
                 self._load(
-                    session=session,
                     index_processor=index_processor,
                     dataset=dataset,
                     dataset_document=requeried_document,
                     documents=documents,
+                    session=session,
                 )
             except DocumentIsPausedError:
                 raise DocumentIsPausedError(f"Document paused, document id: {document_id}")
             except ProviderTokenNotInitError as e:
-                self._handle_indexing_error(session, document_id, e)
+                self._handle_indexing_error(document_id, e, session)
             except ObjectDeletedError:
                 logger.warning("Document deleted, document id: %s", document_id)
             except Exception as e:
-                self._handle_indexing_error(session, document_id, e)
+                self._handle_indexing_error(document_id, e, session)
 
-    def run_in_splitting_status(self, session: Session, dataset_document: DatasetDocument):
+    def run_in_splitting_status(self, dataset_document: DatasetDocument, session: Session):
         """Run the indexing process when the index_status is splitting."""
         document_id = dataset_document.id
         try:
@@ -167,7 +167,7 @@ class IndexingRunner:
             index_type = requeried_document.doc_form
             index_processor = IndexProcessorFactory(index_type).init_index_processor()
             # extract
-            text_docs = self._extract(session, index_processor, requeried_document, processing_rule.to_dict())
+            text_docs = self._extract(index_processor, requeried_document, processing_rule.to_dict(), session)
 
             # transform
             current_user = session.get(Account, requeried_document.created_by)
@@ -175,33 +175,33 @@ class IndexingRunner:
                 raise ValueError("no current user found")
             current_user.set_tenant_id(dataset.tenant_id)
             documents = self._transform(
-                session,
                 index_processor,
                 dataset,
                 text_docs,
                 requeried_document.doc_language,
                 processing_rule.to_dict(),
                 current_user=current_user,
+                session=session,
             )
             # save segment
-            self._load_segments(session, dataset, requeried_document, documents)
+            self._load_segments(dataset, requeried_document, documents, session)
 
             # load
             self._load(
-                session=session,
                 index_processor=index_processor,
                 dataset=dataset,
                 dataset_document=requeried_document,
                 documents=documents,
+                session=session,
             )
         except DocumentIsPausedError:
             raise DocumentIsPausedError(f"Document paused, document id: {document_id}")
         except ProviderTokenNotInitError as e:
-            self._handle_indexing_error(session, document_id, e)
+            self._handle_indexing_error(document_id, e, session)
         except Exception as e:
-            self._handle_indexing_error(session, document_id, e)
+            self._handle_indexing_error(document_id, e, session)
 
-    def run_in_indexing_status(self, session: Session, dataset_document: DatasetDocument):
+    def run_in_indexing_status(self, dataset_document: DatasetDocument, session: Session):
         """Run the indexing process when the index_status is indexing."""
         document_id = dataset_document.id
         try:
@@ -260,22 +260,21 @@ class IndexingRunner:
             index_type = requeried_document.doc_form
             index_processor = IndexProcessorFactory(index_type).init_index_processor()
             self._load(
-                session=session,
                 index_processor=index_processor,
                 dataset=dataset,
                 dataset_document=requeried_document,
                 documents=documents,
+                session=session,
             )
         except DocumentIsPausedError:
             raise DocumentIsPausedError(f"Document paused, document id: {document_id}")
         except ProviderTokenNotInitError as e:
-            self._handle_indexing_error(session, document_id, e)
+            self._handle_indexing_error(document_id, e, session)
         except Exception as e:
-            self._handle_indexing_error(session, document_id, e)
+            self._handle_indexing_error(document_id, e, session)
 
     def indexing_estimate(
         self,
-        session: Session,
         tenant_id: str,
         extract_settings: list[ExtractSetting],
         tmp_processing_rule: Mapping[str, Any],
@@ -283,6 +282,8 @@ class IndexingRunner:
         doc_language: str = "English",
         dataset_id: str | None = None,
         indexing_technique: str = IndexTechniqueType.ECONOMY,
+        *,
+        session: Session,
     ) -> IndexingEstimate:
         """
         Estimate the indexing for the document.
@@ -338,7 +339,6 @@ class IndexingRunner:
             text_docs = index_processor.extract(extract_setting, process_rule_mode=tmp_processing_rule["mode"])
             # Cleaning and segmentation
             documents = index_processor.transform(
-                session,
                 text_docs,
                 current_user=None,
                 embedding_model_instance=embedding_model_instance,
@@ -346,6 +346,7 @@ class IndexingRunner:
                 tenant_id=tenant_id,
                 doc_language=doc_language,
                 preview=True,
+                session=session,
             )
             total_segments += len(documents)
             for document in documents:
@@ -396,10 +397,10 @@ class IndexingRunner:
 
     def _extract(
         self,
-        session: Session,
         index_processor: BaseIndexProcessor,
         dataset_document: DatasetDocument,
         process_rule: Mapping[str, Any],
+        session: Session,
     ) -> list[Document]:
         data_source_info = dataset_document.data_source_info_dict
         text_docs = []
@@ -585,11 +586,11 @@ class IndexingRunner:
 
     def _load(
         self,
-        session: Session,
         index_processor: BaseIndexProcessor,
         dataset: Dataset,
         dataset_document: DatasetDocument,
         documents: list[Document],
+        session: Session,
     ):
         """
         insert index and update document/segment status to completed
@@ -678,7 +679,7 @@ class IndexingRunner:
                 if not dataset:
                     raise ValueError("no dataset found")
                 keyword = Keyword(dataset)
-                keyword.create(session, documents)
+                keyword.create(documents, session)
                 if dataset.indexing_technique != IndexTechniqueType.HIGH_QUALITY:
                     document_ids = [document.metadata["doc_id"] for document in documents]
                     session.execute(
@@ -768,10 +769,11 @@ class IndexingRunner:
 
     @staticmethod
     def _update_document_index_status(
-        session: Session,
         document_id: str,
         after_indexing_status: IndexingStatus,
         extra_update_params: Mapping[Any, Any] | None = None,
+        *,
+        session: Session,
     ):
         """
         Update the document indexing status.
@@ -798,7 +800,7 @@ class IndexingRunner:
         session.flush()
 
     @staticmethod
-    def _update_segments_by_document(session: Session, dataset_document_id: str, update_params: Mapping[Any, Any]):
+    def _update_segments_by_document(dataset_document_id: str, update_params: Mapping[Any, Any], session: Session):
         """
         Update the document segment by document id.
         """
@@ -809,13 +811,14 @@ class IndexingRunner:
 
     def _transform(
         self,
-        session: Session,
         index_processor: BaseIndexProcessor,
         dataset: Dataset,
         text_docs: list[Document],
         doc_language: str,
         process_rule: Mapping[str, Any],
         current_user: Account | None = None,
+        *,
+        session: Session,
     ) -> list[Document]:
         # get embedding model instance
         embedding_model_instance = None
@@ -834,19 +837,19 @@ class IndexingRunner:
                 )
 
         documents = index_processor.transform(
-            session,
             text_docs,
             current_user,
             embedding_model_instance=embedding_model_instance,
             process_rule=process_rule,
             tenant_id=dataset.tenant_id,
             doc_language=doc_language,
+            session=session,
         )
 
         return documents
 
     def _load_segments(
-        self, session: Session, dataset: Dataset, dataset_document: DatasetDocument, documents: list[Document]
+        self, dataset: Dataset, dataset_document: DatasetDocument, documents: list[Document], session: Session
     ):
         # save node to document segment
         doc_store = DatasetDocumentStore(

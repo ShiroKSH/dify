@@ -672,9 +672,9 @@ class TestChildChunkAddApi:
         assert status == 200
         assert response["page"] == 1
         assert response["limit"] == 20
-        session = get_child_chunks.call_args.args[0]
+        session = get_child_chunks.call_args.kwargs["session"]
         assert isinstance(session, MagicMock)
-        assert get_child_chunks.call_args.args == (session, "seg-1", "doc-1", "ds-1", 1, 20, None)
+        assert get_child_chunks.call_args.args == ("seg-1", "doc-1", "ds-1", 1, 20, None)
 
     def test_post_success(self, app: Flask):
         api = ChildChunkAddApi()

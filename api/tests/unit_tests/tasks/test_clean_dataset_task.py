@@ -448,8 +448,7 @@ class TestIndexProcessorParameters:
         call_args = mock_index_processor_factory["processor"].clean.call_args
 
         # Verify positional arguments
-        assert call_args[0][0] is mock_db_session.session
-        dataset_arg = call_args[0][1]
+        dataset_arg = call_args[0][0]
         assert dataset_arg.id == dataset_id
         assert dataset_arg.tenant_id == tenant_id
         assert dataset_arg.indexing_technique == indexing_technique
@@ -457,8 +456,9 @@ class TestIndexProcessorParameters:
         assert dataset_arg.collection_binding_id == collection_binding_id
 
         # Verify None is passed as second argument
-        assert call_args[0][2] is None
+        assert call_args[0][1] is None
 
         # Verify keyword arguments
+        assert call_args[1]["session"] is mock_db_session.session
         assert call_args[1]["with_keywords"] is True
         assert call_args[1]["delete_child_chunks"] is True

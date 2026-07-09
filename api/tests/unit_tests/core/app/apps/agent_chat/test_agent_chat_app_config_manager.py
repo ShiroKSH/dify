@@ -179,7 +179,7 @@ class TestAgentChatAppConfigManagerConfigValidate:
             side_effect=lambda tenant_id, cfg: return_with_key("moderation"),
         )
 
-        filtered = AgentChatAppConfigManager.config_validate(mocker.MagicMock(), "tenant", config)
+        filtered = AgentChatAppConfigManager.config_validate("tenant", config, mocker.MagicMock())
         assert set(filtered.keys()) == {
             "model",
             "user_input_form",
@@ -200,7 +200,7 @@ class TestAgentChatAppConfigManagerConfigValidate:
 class TestValidateAgentModeAndSetDefaults:
     def test_defaults_when_missing(self):
         config = {}
-        updated, keys = AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(MagicMock(), "tenant", config)
+        updated, keys = AgentChatAppConfigManager.validate_agent_mode_and_set_defaults("tenant", config, MagicMock())
         assert "agent_mode" in updated
         assert updated["agent_mode"]["enabled"] is False
         assert updated["agent_mode"]["tools"] == []
@@ -213,45 +213,45 @@ class TestValidateAgentModeAndSetDefaults:
     def test_agent_mode_type_validation(self, agent_mode):
         with pytest.raises(ValueError):
             AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(
-                MagicMock(), "tenant", {"agent_mode": agent_mode}
+                "tenant", {"agent_mode": agent_mode}, MagicMock()
             )
 
     def test_agent_mode_empty_list_defaults(self):
         config = {"agent_mode": []}
-        updated, _ = AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(MagicMock(), "tenant", config)
+        updated, _ = AgentChatAppConfigManager.validate_agent_mode_and_set_defaults("tenant", config, MagicMock())
         assert updated["agent_mode"]["enabled"] is False
         assert updated["agent_mode"]["tools"] == []
 
     def test_enabled_must_be_bool(self):
         with pytest.raises(ValueError):
             AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(
-                MagicMock(), "tenant", {"agent_mode": {"enabled": "yes"}}
+                "tenant", {"agent_mode": {"enabled": "yes"}}, MagicMock()
             )
 
     def test_strategy_must_be_valid(self):
         with pytest.raises(ValueError):
             AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(
-                MagicMock(), "tenant", {"agent_mode": {"enabled": True, "strategy": "invalid"}}
+                "tenant", {"agent_mode": {"enabled": True, "strategy": "invalid"}}, MagicMock()
             )
 
     def test_tools_must_be_list(self):
         with pytest.raises(ValueError):
             AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(
-                MagicMock(), "tenant", {"agent_mode": {"enabled": True, "tools": "not-list"}}
+                "tenant", {"agent_mode": {"enabled": True, "tools": "not-list"}}, MagicMock()
             )
 
     def test_old_tool_dataset_requires_id(self):
         with pytest.raises(ValueError):
             AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(
-                MagicMock(), "tenant", {"agent_mode": {"enabled": True, "tools": [{"dataset": {"enabled": True}}]}}
+                "tenant", {"agent_mode": {"enabled": True, "tools": [{"dataset": {"enabled": True}}]}}, MagicMock()
             )
 
     def test_old_tool_dataset_id_must_be_uuid(self):
         with pytest.raises(ValueError):
             AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(
-                MagicMock(),
                 "tenant",
                 {"agent_mode": {"enabled": True, "tools": [{"dataset": {"enabled": True, "id": "bad"}}]}},
+                MagicMock(),
             )
 
     def test_old_tool_dataset_id_not_exists(self, mocker: MockerFixture):
@@ -262,17 +262,17 @@ class TestValidateAgentModeAndSetDefaults:
         dataset_id = str(uuid.uuid4())
         with pytest.raises(ValueError):
             AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(
-                MagicMock(),
                 "tenant",
                 {"agent_mode": {"enabled": True, "tools": [{"dataset": {"enabled": True, "id": dataset_id}}]}},
+                MagicMock(),
             )
 
     def test_old_tool_enabled_must_be_bool(self):
         with pytest.raises(ValueError):
             AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(
-                MagicMock(),
                 "tenant",
                 {"agent_mode": {"enabled": True, "tools": [{"dataset": {"enabled": "yes", "id": str(uuid.uuid4())}}]}},
+                MagicMock(),
             )
 
     @pytest.mark.parametrize("missing_key", ["provider_type", "provider_id", "tool_name", "tool_parameters"])
@@ -281,7 +281,7 @@ class TestValidateAgentModeAndSetDefaults:
         tool.pop(missing_key, None)
         with pytest.raises(ValueError):
             AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(
-                MagicMock(), "tenant", {"agent_mode": {"enabled": True, "tools": [tool]}}
+                "tenant", {"agent_mode": {"enabled": True, "tools": [tool]}}, MagicMock()
             )
 
     def test_valid_old_and_new_style_tools(self, mocker: MockerFixture):
@@ -306,6 +306,6 @@ class TestValidateAgentModeAndSetDefaults:
             }
         }
 
-        updated, _ = AgentChatAppConfigManager.validate_agent_mode_and_set_defaults(MagicMock(), "tenant", config)
+        updated, _ = AgentChatAppConfigManager.validate_agent_mode_and_set_defaults("tenant", config, MagicMock())
         assert updated["agent_mode"]["tools"][0]["dataset"]["enabled"] is False
         assert updated["agent_mode"]["tools"][1]["enabled"] is False

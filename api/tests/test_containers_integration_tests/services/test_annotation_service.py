@@ -208,7 +208,7 @@ class TestAnnotationService:
 
         # Insert annotation directly
         annotation = AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, annotation_args, app.id
+            annotation_args, app.id, session=db_session_with_containers
         )
 
         # Verify annotation was created correctly
@@ -243,7 +243,7 @@ class TestAnnotationService:
         }
 
         with pytest.raises(ValueError):
-            AppAnnotationService.insert_app_annotation_directly(db_session_with_containers, annotation_args, app.id)
+            AppAnnotationService.insert_app_annotation_directly(annotation_args, app.id, db_session_with_containers)
 
     def test_insert_app_annotation_directly_app_not_found(
         self, db_session_with_containers: Session, mock_external_service_dependencies
@@ -266,7 +266,7 @@ class TestAnnotationService:
         # Try to insert annotation with non-existent app
         with pytest.raises(NotFound, match="App not found"):
             AppAnnotationService.insert_app_annotation_directly(
-                db_session_with_containers, annotation_args, non_existent_app_id
+                annotation_args, non_existent_app_id, session=db_session_with_containers
             )
 
     def test_update_app_annotation_directly_success(
@@ -284,7 +284,7 @@ class TestAnnotationService:
             "answer": fake.text(max_nb_chars=200),
         }
         annotation = AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, original_args, app.id
+            original_args, app.id, session=db_session_with_containers
         )
 
         # Update the annotation
@@ -335,7 +335,7 @@ class TestAnnotationService:
 
         # Insert annotation from message
         annotation = AppAnnotationService.up_insert_app_annotation_from_message(
-            db_session_with_containers, annotation_args, app.id
+            annotation_args, app.id, session=db_session_with_containers
         )
 
         # Verify annotation was created correctly
@@ -370,7 +370,7 @@ class TestAnnotationService:
             "answer": fake.text(max_nb_chars=200),
         }
         initial_annotation = AppAnnotationService.up_insert_app_annotation_from_message(
-            db_session_with_containers, initial_args, app.id
+            initial_args, app.id, session=db_session_with_containers
         )
 
         # Update the annotation
@@ -380,7 +380,7 @@ class TestAnnotationService:
             "answer": fake.text(max_nb_chars=200),
         }
         updated_annotation = AppAnnotationService.up_insert_app_annotation_from_message(
-            db_session_with_containers, updated_args, app.id
+            updated_args, app.id, session=db_session_with_containers
         )
 
         # Verify annotation was updated correctly (same ID)
@@ -415,7 +415,7 @@ class TestAnnotationService:
         # Try to insert annotation with non-existent app
         with pytest.raises(NotFound, match="App not found"):
             AppAnnotationService.up_insert_app_annotation_from_message(
-                db_session_with_containers, annotation_args, non_existent_app_id
+                annotation_args, non_existent_app_id, session=db_session_with_containers
             )
 
     def test_get_annotation_list_by_app_id_success(
@@ -435,13 +435,13 @@ class TestAnnotationService:
                 "answer": f"Answer {i}: {fake.text(max_nb_chars=200)}",
             }
             annotation = AppAnnotationService.insert_app_annotation_directly(
-                db_session_with_containers, annotation_args, app.id
+                annotation_args, app.id, session=db_session_with_containers
             )
             annotations.append(annotation)
 
         # Get annotation list
         annotation_list, total = AppAnnotationService.get_annotation_list_by_app_id(
-            db_session_with_containers, app.id, page=1, limit=10, keyword=""
+            app.id, page=1, limit=10, keyword="", session=db_session_with_containers
         )
 
         # Verify results
@@ -468,18 +468,18 @@ class TestAnnotationService:
             "question": f"Question with {unique_keyword} keyword",
             "answer": f"Answer with {unique_keyword} keyword",
         }
-        AppAnnotationService.insert_app_annotation_directly(db_session_with_containers, annotation_args, app.id)
+        AppAnnotationService.insert_app_annotation_directly(annotation_args, app.id, db_session_with_containers)
         # Create another annotation without the keyword
         other_args = {
             "question": "Different question without special term",
             "answer": "Different answer without special content",
         }
 
-        AppAnnotationService.insert_app_annotation_directly(db_session_with_containers, other_args, app.id)
+        AppAnnotationService.insert_app_annotation_directly(other_args, app.id, db_session_with_containers)
 
         # Search with keyword
         annotation_list, total = AppAnnotationService.get_annotation_list_by_app_id(
-            db_session_with_containers, app.id, page=1, limit=10, keyword=unique_keyword
+            app.id, page=1, limit=10, keyword=unique_keyword, session=db_session_with_containers
         )
 
         # Verify only matching annotations are returned
@@ -506,14 +506,14 @@ class TestAnnotationService:
             "question": "Question with 50% discount",
             "answer": "Answer about 50% discount offer",
         }
-        AppAnnotationService.insert_app_annotation_directly(db_session_with_containers, annotation_with_percent, app.id)
+        AppAnnotationService.insert_app_annotation_directly(annotation_with_percent, app.id, db_session_with_containers)
 
         annotation_with_underscore = {
             "question": "Question with test_data",
             "answer": "Answer about test_data value",
         }
         AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, annotation_with_underscore, app.id
+            annotation_with_underscore, app.id, session=db_session_with_containers
         )
 
         annotation_with_backslash = {
@@ -521,7 +521,7 @@ class TestAnnotationService:
             "answer": "Answer about path\\to\\file location",
         }
         AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, annotation_with_backslash, app.id
+            annotation_with_backslash, app.id, session=db_session_with_containers
         )
 
         # Create annotation that should NOT match (contains % but as part of different text)
@@ -529,11 +529,11 @@ class TestAnnotationService:
             "question": "Question with 100% different",
             "answer": "Answer about 100% different content",
         }
-        AppAnnotationService.insert_app_annotation_directly(db_session_with_containers, annotation_no_match, app.id)
+        AppAnnotationService.insert_app_annotation_directly(annotation_no_match, app.id, db_session_with_containers)
 
         # Test 1: Search with % character - should find exact match only
         annotation_list, total = AppAnnotationService.get_annotation_list_by_app_id(
-            db_session_with_containers, app.id, page=1, limit=10, keyword="50%"
+            app.id, page=1, limit=10, keyword="50%", session=db_session_with_containers
         )
         assert total == 1
         assert len(annotation_list) == 1
@@ -541,7 +541,7 @@ class TestAnnotationService:
 
         # Test 2: Search with _ character - should find exact match only
         annotation_list, total = AppAnnotationService.get_annotation_list_by_app_id(
-            db_session_with_containers, app.id, page=1, limit=10, keyword="test_data"
+            app.id, page=1, limit=10, keyword="test_data", session=db_session_with_containers
         )
         assert total == 1
         assert len(annotation_list) == 1
@@ -549,7 +549,7 @@ class TestAnnotationService:
 
         # Test 3: Search with \ character - should find exact match only
         annotation_list, total = AppAnnotationService.get_annotation_list_by_app_id(
-            db_session_with_containers, app.id, page=1, limit=10, keyword="path\\to\\file"
+            app.id, page=1, limit=10, keyword="path\\to\\file", session=db_session_with_containers
         )
         assert total == 1
         assert len(annotation_list) == 1
@@ -557,7 +557,7 @@ class TestAnnotationService:
 
         # Test 4: Search with % should NOT match 100% (verifies escaping works)
         annotation_list, total = AppAnnotationService.get_annotation_list_by_app_id(
-            db_session_with_containers, app.id, page=1, limit=10, keyword="50%"
+            app.id, page=1, limit=10, keyword="50%", session=db_session_with_containers
         )
         # Should only find the 50% annotation, not the 100% one
         assert total == 1
@@ -578,7 +578,7 @@ class TestAnnotationService:
         # Try to get annotation list with non-existent app
         with pytest.raises(NotFound, match="App not found"):
             AppAnnotationService.get_annotation_list_by_app_id(
-                db_session_with_containers, non_existent_app_id, page=1, limit=10, keyword=""
+                non_existent_app_id, page=1, limit=10, keyword="", session=db_session_with_containers
             )
 
     def test_delete_app_annotation_success(
@@ -596,7 +596,7 @@ class TestAnnotationService:
             "answer": fake.text(max_nb_chars=200),
         }
         annotation = AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, annotation_args, app.id
+            annotation_args, app.id, session=db_session_with_containers
         )
         annotation_id = annotation.id
 
@@ -753,13 +753,12 @@ class TestAnnotationService:
             "answer": fake.text(max_nb_chars=200),
         }
         annotation = AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, annotation_args, app.id
+            annotation_args, app.id, session=db_session_with_containers
         )
 
         # Add some hit histories
         for i in range(3):
             AppAnnotationService.add_annotation_history(
-                db_session_with_containers,
                 annotation_id=annotation.id,
                 app_id=app.id,
                 annotation_question=annotation.question,
@@ -769,14 +768,15 @@ class TestAnnotationService:
                 message_id=fake.uuid4(),
                 from_source=ConversationFromSource.CONSOLE,
                 score=0.8 + (i * 0.1),
+                session=db_session_with_containers,
             )
 
         # Get hit histories
         hit_histories, total = AppAnnotationService.get_annotation_hit_histories(
-            db_session_with_containers,
             self._annotation_ref(app, annotation.id),
             page=1,
             limit=10,
+            session=db_session_with_containers,
         )
 
         # Verify results
@@ -804,7 +804,7 @@ class TestAnnotationService:
             "answer": fake.text(max_nb_chars=200),
         }
         annotation = AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, annotation_args, app.id
+            annotation_args, app.id, session=db_session_with_containers
         )
 
         # Get initial hit count
@@ -816,7 +816,6 @@ class TestAnnotationService:
         score = 0.85
 
         AppAnnotationService.add_annotation_history(
-            db_session_with_containers,
             annotation_id=annotation.id,
             app_id=app.id,
             annotation_question=annotation.question,
@@ -826,6 +825,7 @@ class TestAnnotationService:
             message_id=message_id,
             from_source=ConversationFromSource.CONSOLE,
             score=score,
+            session=db_session_with_containers,
         )
 
         # Verify hit count was incremented
@@ -866,12 +866,12 @@ class TestAnnotationService:
             "answer": fake.text(max_nb_chars=200),
         }
         created_annotation = AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, annotation_args, app.id
+            annotation_args, app.id, session=db_session_with_containers
         )
 
         # Get annotation by ID
         retrieved_annotation = AppAnnotationService.get_annotation_by_id(
-            db_session_with_containers, created_annotation.id
+            created_annotation.id, session=db_session_with_containers
         )
 
         # Verify annotation was retrieved correctly
@@ -915,7 +915,7 @@ class TestAnnotationService:
             mock_pd.read_csv.return_value = mock_df
 
             # Batch import annotations
-            result = AppAnnotationService.batch_import_app_annotations(db_session_with_containers, app.id, file_storage)
+            result = AppAnnotationService.batch_import_app_annotations(app.id, file_storage, db_session_with_containers)
 
         # Verify result structure
         assert "job_id" in result
@@ -955,7 +955,7 @@ class TestAnnotationService:
             mock_pd.read_csv.return_value = mock_df
 
             # Batch import annotations
-            result = AppAnnotationService.batch_import_app_annotations(db_session_with_containers, app.id, file_storage)
+            result = AppAnnotationService.batch_import_app_annotations(app.id, file_storage, db_session_with_containers)
 
         # Verify error result
         assert "error_msg" in result
@@ -1001,7 +1001,7 @@ class TestAnnotationService:
             ].get_features.return_value.annotation_quota_limit.size = 0
 
             # Batch import annotations
-            result = AppAnnotationService.batch_import_app_annotations(db_session_with_containers, app.id, file_storage)
+            result = AppAnnotationService.batch_import_app_annotations(app.id, file_storage, db_session_with_containers)
 
         # Verify error result
         assert "error_msg" in result
@@ -1043,7 +1043,7 @@ class TestAnnotationService:
         db_session_with_containers.commit()
 
         # Get annotation setting
-        result = AppAnnotationService.get_app_annotation_setting_by_app_id(db_session_with_containers, app.id)
+        result = AppAnnotationService.get_app_annotation_setting_by_app_id(app.id, db_session_with_containers)
 
         # Verify result structure
         assert result["enabled"] is True
@@ -1062,7 +1062,7 @@ class TestAnnotationService:
         app, account = self._create_test_app_and_account(db_session_with_containers, mock_external_service_dependencies)
 
         # Get annotation setting (no setting exists)
-        result = AppAnnotationService.get_app_annotation_setting_by_app_id(db_session_with_containers, app.id)
+        result = AppAnnotationService.get_app_annotation_setting_by_app_id(app.id, db_session_with_containers)
 
         # Verify result structure
         assert result["enabled"] is False
@@ -1108,7 +1108,7 @@ class TestAnnotationService:
         }
 
         result = AppAnnotationService.update_app_annotation_setting(
-            db_session_with_containers, app.id, annotation_setting.id, update_args
+            app.id, annotation_setting.id, update_args, session=db_session_with_containers
         )
 
         # Verify result structure
@@ -1139,12 +1139,12 @@ class TestAnnotationService:
                 "answer": f"Answer {i}: {fake.text(max_nb_chars=200)}",
             }
             annotation = AppAnnotationService.insert_app_annotation_directly(
-                db_session_with_containers, annotation_args, app.id
+                annotation_args, app.id, session=db_session_with_containers
             )
             annotations.append(annotation)
 
         # Export annotation list
-        exported_annotations = AppAnnotationService.export_annotation_list_by_app_id(db_session_with_containers, app.id)
+        exported_annotations = AppAnnotationService.export_annotation_list_by_app_id(app.id, db_session_with_containers)
 
         # Verify results
         assert len(exported_annotations) == 3
@@ -1171,7 +1171,7 @@ class TestAnnotationService:
 
         # Try to export annotation list with non-existent app
         with pytest.raises(NotFound, match="App not found"):
-            AppAnnotationService.export_annotation_list_by_app_id(db_session_with_containers, non_existent_app_id)
+            AppAnnotationService.export_annotation_list_by_app_id(non_existent_app_id, db_session_with_containers)
 
     def test_insert_app_annotation_directly_with_setting_success(
         self, db_session_with_containers: Session, mock_external_service_dependencies
@@ -1216,7 +1216,7 @@ class TestAnnotationService:
 
         # Insert annotation directly
         annotation = AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, annotation_args, app.id
+            annotation_args, app.id, session=db_session_with_containers
         )
 
         # Verify annotation was created correctly
@@ -1277,7 +1277,7 @@ class TestAnnotationService:
             "answer": fake.text(max_nb_chars=200),
         }
         annotation = AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, original_args, app.id
+            original_args, app.id, session=db_session_with_containers
         )
 
         # Reset mock to clear previous calls
@@ -1356,7 +1356,7 @@ class TestAnnotationService:
             "answer": fake.text(max_nb_chars=200),
         }
         annotation = AppAnnotationService.insert_app_annotation_directly(
-            db_session_with_containers, annotation_args, app.id
+            annotation_args, app.id, session=db_session_with_containers
         )
         annotation_id = annotation.id
 
@@ -1428,7 +1428,7 @@ class TestAnnotationService:
 
         # Insert annotation from message
         annotation = AppAnnotationService.up_insert_app_annotation_from_message(
-            db_session_with_containers, annotation_args, app.id
+            annotation_args, app.id, session=db_session_with_containers
         )
 
         # Verify annotation was created correctly

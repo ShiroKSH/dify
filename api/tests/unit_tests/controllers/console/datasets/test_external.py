@@ -59,7 +59,7 @@ class TestExternalApiTemplateListApi:
         assert status == 200
         assert resp["total"] == 1
         assert resp["data"][0]["id"] == "1"
-        get_external_knowledge_apis.assert_called_once_with(ANY, 1, 20, "tenant-1", None)
+        get_external_knowledge_apis.assert_called_once_with(1, 20, "tenant-1", None, session=ANY)
 
     def test_post_forbidden(self, app: Flask, current_user: Account):
         current_user.role = TenantAccountRole.NORMAL
@@ -313,7 +313,7 @@ class TestExternalApiTemplateListApiAdvanced:
         assert status == 200
         assert resp["total"] == 25
         assert len(resp["data"]) == 3
-        get_external_knowledge_apis.assert_called_once_with(ANY, 1, 20, "tenant-1", None)
+        get_external_knowledge_apis.assert_called_once_with(1, 20, "tenant-1", None, session=ANY)
 
 
 class TestExternalDatasetCreateApiAdvanced:

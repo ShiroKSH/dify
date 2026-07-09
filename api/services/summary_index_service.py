@@ -1008,9 +1008,10 @@ class SummaryIndexService:
 
     @staticmethod
     def delete_summaries_for_segments(
-        session: Session,
         dataset: Dataset,
         segment_ids: list[str] | None = None,
+        *,
+        session: Session,
     ) -> None:
         """
         Delete summary records and vectors for segments (used only for actual deletion scenarios).

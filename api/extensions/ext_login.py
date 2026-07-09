@@ -48,10 +48,10 @@ login_manager = DifyLoginManager()
 def load_user_from_request(request_from_flask_login: Request) -> LoginUser | None:
     """Load user based on the request."""
     with session_factory.create_session() as session:
-        return _load_user_from_request(session, request_from_flask_login)
+        return _load_user_from_request(request_from_flask_login, session)
 
 
-def _load_user_from_request(session: Session, request_from_flask_login: Request) -> LoginUser | None:
+def _load_user_from_request(request_from_flask_login: Request, session: Session) -> LoginUser | None:
     """Load user based on the request using an explicit database session."""
     del request_from_flask_login
 

@@ -37,44 +37,48 @@ class ChatAppGenerator(MessageBasedAppGenerator):
     @overload
     def generate(
         self,
-        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
         invoke_from: InvokeFrom,
         streaming: Literal[True],
+        *,
+        session: Session,
     ) -> Generator[Mapping | str, None, None]: ...
 
     @overload
     def generate(
         self,
-        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
         invoke_from: InvokeFrom,
         streaming: Literal[False],
+        *,
+        session: Session,
     ) -> Mapping[str, Any]: ...
 
     @overload
     def generate(
         self,
-        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
         invoke_from: InvokeFrom,
         streaming: bool,
+        *,
+        session: Session,
     ) -> Mapping[str, Any] | Generator[Mapping[str, Any] | str, None, None]: ...
 
     def generate(
         self,
-        session: Session,
         app_model: App,
         user: Account | EndUser,
         args: Mapping[str, Any],
         invoke_from: InvokeFrom,
         streaming: bool = True,
+        *,
+        session: Session,
     ) -> Mapping[str, Any] | Generator[Mapping[str, Any] | str, None, None]:
         """
         Generate App response.
@@ -118,7 +122,7 @@ class ChatAppGenerator(MessageBasedAppGenerator):
 
             # validate config
             override_model_config_dict = ChatAppConfigManager.config_validate(
-                session=session, tenant_id=app_model.tenant_id, config=args.get("model_config", {})
+                tenant_id=app_model.tenant_id, config=args.get("model_config", {}), session=session
             )
 
             # always enable retriever resource in debugger mode
@@ -253,11 +257,11 @@ class ChatAppGenerator(MessageBasedAppGenerator):
                 # chatbot app
                 runner = ChatAppRunner()
                 runner.run(
-                    session=session,
                     application_generate_entity=application_generate_entity,
                     queue_manager=queue_manager,
                     conversation=conversation,
                     message=message,
+                    session=session,
                 )
             except GenerateTaskStoppedError:
                 pass

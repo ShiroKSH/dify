@@ -240,12 +240,12 @@ class TestDatasetServiceRetrievalPermissions:
         ):
             mock_paginate.return_value = SimpleNamespace(items=[], total=0)
             DatasetService.get_datasets_by_ids(
-                session,
                 ["dataset-requested", "dataset-shared"],
                 "tenant-1",
                 user=user,
                 accessible_dataset_ids=["dataset-shared", "dataset-not-requested"],
                 include_own_datasets=True,
+                session=session,
             )
 
         select_stmt = mock_paginate.call_args.args[0]

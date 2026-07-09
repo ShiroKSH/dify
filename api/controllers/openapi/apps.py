@@ -67,7 +67,7 @@ class AppReadResource(Resource):
 
         if is_uuid:
             # ``str(parsed_uuid)`` normalises to the canonical dashed form.
-            app = AppService.get_visible_app_by_id(session, str(parsed_uuid))
+            app = AppService.get_visible_app_by_id(str(parsed_uuid), session)
             if app is None:
                 raise NotFound("app not found")
         else:
@@ -180,7 +180,7 @@ class AppListApi(Resource):
 
         tenant_name: str | None = None
         if parsed_uuid is not None:
-            app: App | None = AppService.get_visible_app_by_id(session, str(parsed_uuid))
+            app: App | None = AppService.get_visible_app_by_id(str(parsed_uuid), session)
             if app is None or str(app.tenant_id) != workspace_id:
                 return empty
             if not _is_listable(app):

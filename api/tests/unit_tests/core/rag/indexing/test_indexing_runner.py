@@ -331,7 +331,7 @@ class TestIndexingRunnerExtract:
                 with patch("core.indexing_runner.ExtractSetting"):
                     # Act: Call the extract method
                     result = runner._extract(
-                        mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
+                        mock_processor, sample_dataset_document, sample_process_rule, mock_dependencies["session"]
                     )
 
         # Assert: Verify the extraction results
@@ -366,7 +366,7 @@ class TestIndexingRunnerExtract:
         with patch.object(runner, "_update_document_index_status"):
             # Act
             result = runner._extract(
-                mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
+                mock_processor, sample_dataset_document, sample_process_rule, mock_dependencies["session"]
             )
 
         # Assert
@@ -399,7 +399,7 @@ class TestIndexingRunnerExtract:
         with patch.object(runner, "_update_document_index_status"):
             # Act
             result = runner._extract(
-                mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
+                mock_processor, sample_dataset_document, sample_process_rule, mock_dependencies["session"]
             )
 
         # Assert
@@ -418,7 +418,7 @@ class TestIndexingRunnerExtract:
 
         # Act & Assert
         with pytest.raises(ValueError, match="no upload file found"):
-            runner._extract(mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule)
+            runner._extract(mock_processor, sample_dataset_document, sample_process_rule, mock_dependencies["session"])
 
     def test_extract_unsupported_data_source(self, mock_dependencies, sample_dataset_document, sample_process_rule):
         """Test extraction returns empty list for unsupported data sources."""
@@ -430,7 +430,7 @@ class TestIndexingRunnerExtract:
 
         # Act
         result = runner._extract(
-            mock_dependencies["session"], mock_processor, sample_dataset_document, sample_process_rule
+            mock_processor, sample_dataset_document, sample_process_rule, mock_dependencies["session"]
         )
 
         # Assert
@@ -512,7 +512,12 @@ class TestIndexingRunnerTransform:
 
         # Act
         result = runner._transform(
-            mock_dependencies["session"], mock_processor, sample_dataset, sample_text_docs, "English", process_rule
+            mock_processor,
+            sample_dataset,
+            sample_text_docs,
+            "English",
+            process_rule,
+            session=mock_dependencies["session"],
         )
 
         # Assert
@@ -547,7 +552,12 @@ class TestIndexingRunnerTransform:
 
         # Act
         result = runner._transform(
-            mock_dependencies["session"], mock_processor, sample_dataset, sample_text_docs, "English", process_rule
+            mock_processor,
+            sample_dataset,
+            sample_text_docs,
+            "English",
+            process_rule,
+            session=mock_dependencies["session"],
         )
 
         # Assert
@@ -573,7 +583,12 @@ class TestIndexingRunnerTransform:
 
         # Act
         result = runner._transform(
-            mock_dependencies["session"], mock_processor, sample_dataset, sample_text_docs, "Chinese", process_rule
+            mock_processor,
+            sample_dataset,
+            sample_text_docs,
+            "Chinese",
+            process_rule,
+            session=mock_dependencies["session"],
         )
 
         # Assert
@@ -679,11 +694,11 @@ class TestIndexingRunnerLoad:
         with patch.object(runner, "_update_document_index_status"):
             # Act
             runner._load(
-                mock_dependencies["session"],
                 mock_processor,
                 sample_dataset,
                 sample_dataset_document,
                 sample_documents,
+                mock_dependencies["session"],
             )
 
         # Assert
@@ -710,11 +725,11 @@ class TestIndexingRunnerLoad:
         with patch.object(runner, "_update_document_index_status"):
             # Act
             runner._load(
-                mock_dependencies["session"],
                 mock_processor,
                 sample_dataset,
                 sample_dataset_document,
                 sample_documents,
+                mock_dependencies["session"],
             )
 
         # Assert
@@ -761,11 +776,11 @@ class TestIndexingRunnerLoad:
         with patch.object(runner, "_update_document_index_status"):
             # Act
             runner._load(
-                mock_dependencies["session"],
                 mock_processor,
                 sample_dataset,
                 sample_dataset_document,
                 sample_documents,
+                mock_dependencies["session"],
             )
 
         # Assert
@@ -869,7 +884,7 @@ class TestIndexingRunnerRun:
             patch.object(runner, "_load"),
         ):
             # Act
-            runner.run(mock_dependencies["session"], [doc])
+            runner.run([doc], mock_dependencies["session"])
 
         # Assert - verify the methods were called
         # Since we're mocking the internal methods, we just verify no exceptions were raised
@@ -885,7 +900,7 @@ class TestIndexingRunnerRun:
             patch.object(runner, "_load") as mock_load,
         ):
             # Act
-            runner.run(mock_dependencies["session"], [doc])
+            runner.run([doc], mock_dependencies["session"])
 
         # Assert - verify the methods were called
         mock_extract.assert_called_once()
@@ -900,7 +915,7 @@ class TestIndexingRunnerRun:
         with patch.object(runner, "_extract", side_effect=DocumentIsPausedError("Document paused")):
             # Act & Assert
             with pytest.raises(DocumentIsPausedError):
-                runner.run(mock_dependencies["session"], [doc])
+                runner.run([doc], mock_dependencies["session"])
 
     def test_run_handles_provider_token_error(self, mock_dependencies, sample_dataset_documents):
         """Test run handles ProviderTokenNotInitError and updates document status."""
@@ -925,7 +940,7 @@ class TestIndexingRunnerRun:
 
         # Act
         with patch.object(runner, "_extract", side_effect=ProviderTokenNotInitError("Token not initialized")):
-            runner.run(mock_dependencies["session"], [doc])
+            runner.run([doc], mock_dependencies["session"])
 
         # Assert
         # Verify document status was updated to error
@@ -954,7 +969,7 @@ class TestIndexingRunnerRun:
         # Mock _extract to raise ObjectDeletedError
         with patch.object(runner, "_extract", side_effect=ObjectDeletedError(state=None, msg="Object deleted")):
             # Act
-            runner.run(mock_dependencies["session"], [doc])
+            runner.run([doc], mock_dependencies["session"])
 
         # Assert - should not raise, just log warning
         # No exception should be raised
@@ -1005,7 +1020,7 @@ class TestIndexingRunnerRun:
             patch.object(runner, "_load"),
         ):
             # Act
-            runner.run(mock_dependencies["session"], docs)
+            runner.run(docs, mock_dependencies["session"])
 
         # Assert
         # Verify extract was called for each document
@@ -1064,10 +1079,10 @@ class TestIndexingRunnerRetryLogic:
 
         # Act
         IndexingRunner._update_document_index_status(
-            mock_dependencies["session"],
             document_id,
             "completed",
             {"tokens": 100, "completed_at": naive_utc_now()},
+            session=mock_dependencies["session"],
         )
 
         # Assert
@@ -1081,7 +1096,7 @@ class TestIndexingRunnerRetryLogic:
 
         # Act & Assert
         with pytest.raises(DocumentIsPausedError):
-            IndexingRunner._update_document_index_status(mock_dependencies["session"], document_id, "completed")
+            IndexingRunner._update_document_index_status(document_id, "completed", session=mock_dependencies["session"])
 
     def test_update_document_index_status_deleted(self, mock_dependencies):
         """Test document status update when document is deleted."""
@@ -1092,7 +1107,7 @@ class TestIndexingRunnerRetryLogic:
 
         # Act & Assert
         with pytest.raises(DocumentIsDeletedPausedError):
-            IndexingRunner._update_document_index_status(mock_dependencies["session"], document_id, "completed")
+            IndexingRunner._update_document_index_status(document_id, "completed", session=mock_dependencies["session"])
 
 
 class TestIndexingRunnerDocumentCleaning:
@@ -1344,7 +1359,7 @@ class TestIndexingRunnerLoadSegments:
         ):
             # Act
             runner._load_segments(
-                mock_dependencies["session"], sample_dataset, sample_dataset_document, sample_documents
+                sample_dataset, sample_dataset_document, sample_documents, mock_dependencies["session"]
             )
 
         # Assert
@@ -1384,7 +1399,7 @@ class TestIndexingRunnerLoadSegments:
         ):
             # Act
             runner._load_segments(
-                mock_dependencies["session"], sample_dataset, sample_dataset_document, sample_documents
+                sample_dataset, sample_dataset_document, sample_documents, mock_dependencies["session"]
             )
 
         # Assert
@@ -1411,7 +1426,7 @@ class TestIndexingRunnerLoadSegments:
         ):
             # Act
             runner._load_segments(
-                mock_dependencies["session"], sample_dataset, sample_dataset_document, sample_documents
+                sample_dataset, sample_dataset_document, sample_documents, mock_dependencies["session"]
             )
 
         # Assert
@@ -1456,11 +1471,11 @@ class TestIndexingRunnerEstimate:
             # Act & Assert
             with pytest.raises(ValueError, match="batch upload limit"):
                 runner.indexing_estimate(
-                    mock_dependencies["session"],
                     tenant_id=tenant_id,
                     extract_settings=extract_settings,
                     tmp_processing_rule={"mode": "automatic", "rules": {}},
                     doc_form=IndexStructureType.PARAGRAPH_INDEX,
+                    session=mock_dependencies["session"],
                 )
 
     def test_indexing_estimate_commits_preview_image_cleanup(self, mock_dependencies):
@@ -1488,11 +1503,11 @@ class TestIndexingRunnerEstimate:
             mock_config.BILLING_ENABLED = False
 
             result = runner.indexing_estimate(
-                mock_dependencies["session"],
                 tenant_id=tenant_id,
                 extract_settings=[MagicMock()],
                 tmp_processing_rule={"mode": "automatic", "rules": {}},
                 doc_form=IndexStructureType.PARAGRAPH_INDEX,
+                session=mock_dependencies["session"],
             )
 
         assert result.total_segments == 1

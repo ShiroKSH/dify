@@ -140,7 +140,7 @@ def clean_unused_datasets_task():
 
                                     # Remove index
                                     index_processor = IndexProcessorFactory(dataset.doc_form).init_index_processor()
-                                    index_processor.clean(session, dataset, None)
+                                    index_processor.clean(dataset, None, session=session)
 
                                     # Update document
                                     session.execute(

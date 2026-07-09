@@ -395,7 +395,7 @@ class TestMessageCycleManagerOptimization:
             mock_service.get_annotation_by_id.return_value = annotation
 
             result = message_cycle_manager.handle_annotation_reply(
-                Mock(), QueueAnnotationReplyEvent(message_annotation_id="ann-1")
+                QueueAnnotationReplyEvent(message_annotation_id="ann-1"), Mock()
             )
 
         assert result == annotation
@@ -410,7 +410,7 @@ class TestMessageCycleManagerOptimization:
             mock_service.get_annotation_by_id.return_value = None
 
             result = message_cycle_manager.handle_annotation_reply(
-                Mock(), QueueAnnotationReplyEvent(message_annotation_id="missing")
+                QueueAnnotationReplyEvent(message_annotation_id="missing"), Mock()
             )
 
         assert result is None

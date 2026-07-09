@@ -39,13 +39,14 @@ class IndexProcessorProtocol(Protocol):
 
     def index_and_clean(
         self,
-        session: Session,
         dataset_id: str,
         document_id: str,
         original_document_id: str,
         chunks: Mapping[str, Any],
         batch: Any,
         summary_index_setting: dict[str, Any] | None = None,
+        *,
+        session: Session,
     ) -> IndexingResultDict: ...
 
     def get_preview_output(

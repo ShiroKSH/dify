@@ -48,7 +48,7 @@ def get_tenant_knowledge_dataset_rows(*, session: Session, tenant_id: str, datas
     if not valid_ids:
         return {}
 
-    rows, _ = DatasetService.get_datasets_by_ids(session, valid_ids, tenant_id)
+    rows, _ = DatasetService.get_datasets_by_ids(valid_ids, tenant_id, session=session)
     return {str(row.id): row for row in rows}
 
 

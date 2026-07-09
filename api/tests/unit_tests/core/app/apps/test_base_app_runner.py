@@ -471,16 +471,16 @@ class TestAppRunner:
         runner = AppRunner()
         monkeypatch.setattr(
             "core.app.apps.base_app_runner.AnnotationReplyFeature.query",
-            lambda self, session, app_record, message, query, user_id, invoke_from: "reply",
+            lambda self, app_record, message, query, user_id, invoke_from, session: "reply",
         )
 
         response = runner.query_app_annotations_to_reply(
-            session=MagicMock(),
             app_record=SimpleNamespace(),
             message=SimpleNamespace(),
             query="hello",
             user_id="user",
             invoke_from=InvokeFrom.WEB_APP,
+            session=MagicMock(),
         )
 
         assert response == "reply"

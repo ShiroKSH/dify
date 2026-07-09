@@ -171,11 +171,11 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
             # annotation reply
             with create_session() as session:
                 should_stop = self.handle_annotation_reply(
-                    session=session,
                     app_record=self._app,
                     message=self.message,
                     query=new_query,
                     app_generate_entity=self.application_generate_entity,
+                    session=session,
                 )
                 session.commit()
             if should_stop:
@@ -296,19 +296,19 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
 
     def handle_annotation_reply(
         self,
-        session: Session,
         app_record: App,
         message: Message,
         query: str,
         app_generate_entity: AdvancedChatAppGenerateEntity,
+        session: Session,
     ) -> bool:
         annotation_reply = self.query_app_annotations_to_reply(
-            session=session,
             app_record=app_record,
             message=message,
             query=query,
             user_id=app_generate_entity.user_id,
             invoke_from=app_generate_entity.invoke_from,
+            session=session,
         )
 
         if annotation_reply:
@@ -331,12 +331,12 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
 
     def query_app_annotations_to_reply(
         self,
-        session: Session,
         app_record: App,
         message: Message,
         query: str,
         user_id: str,
         invoke_from: InvokeFrom,
+        session: Session,
     ) -> MessageAnnotation | None:
         """
         Query app annotations to reply
@@ -349,12 +349,12 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
         """
         annotation_reply_feature = AnnotationReplyFeature()
         return annotation_reply_feature.query(
-            session=session,
             app_record=app_record,
             message=message,
             query=query,
             user_id=user_id,
             invoke_from=invoke_from,
+            session=session,
         )
 
     def moderation_for_inputs(
@@ -407,7 +407,7 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
                 existing_variables = self._create_all_conversation_variables(session)
             else:
                 # Check and add any missing variables from the workflow
-                existing_variables = self._sync_missing_conversation_variables(session, existing_variables)
+                existing_variables = self._sync_missing_conversation_variables(existing_variables, session)
 
             # Convert to Variable objects for use in the workflow
             conversation_variables = [var.to_variable() for var in existing_variables]
@@ -447,7 +447,7 @@ class AdvancedChatAppRunner(WorkflowBasedAppRunner):
         return new_variables
 
     def _sync_missing_conversation_variables(
-        self, session: Session, existing_variables: list[ConversationVariable]
+        self, existing_variables: list[ConversationVariable], session: Session
     ) -> list[ConversationVariable]:
         """
         Sync missing conversation variables from the workflow definition.

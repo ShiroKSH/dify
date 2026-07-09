@@ -18,7 +18,7 @@ class _ForwardingBaseIndexProcessor(BaseIndexProcessor):
 
     @override
     def transform(self, session, documents, current_user=None, **kwargs):
-        return super().transform(session, documents, current_user=current_user, **kwargs)
+        return super().transform(documents, current_user=current_user, session=session, **kwargs)
 
     @override
     def generate_summary_preview(self, tenant_id, preview_texts, summary_index_setting, doc_language=None):
@@ -51,11 +51,11 @@ class _ForwardingBaseIndexProcessor(BaseIndexProcessor):
 
     @override
     def clean(self, session, dataset, node_ids, with_keywords=True, **kwargs):
-        return super().clean(session=session, dataset=dataset, node_ids=node_ids, with_keywords=with_keywords, **kwargs)
+        return super().clean(dataset=dataset, node_ids=node_ids, with_keywords=with_keywords, session=session, **kwargs)
 
     @override
     def index(self, session, dataset, document, chunks):
-        return super().index(session=session, dataset=dataset, document=document, chunks=chunks)
+        return super().index(dataset=dataset, document=document, chunks=chunks, session=session)
 
     @override
     def format_preview(self, chunks):
@@ -122,7 +122,7 @@ class TestBaseIndexProcessor:
 
     def test_get_content_files_without_images_returns_empty(self, processor: _ForwardingBaseIndexProcessor) -> None:
         document = Document(page_content="no image markdown", metadata={"document_id": "doc-1", "dataset_id": "ds-1"})
-        assert processor._get_content_files(Mock(), document) == []
+        assert processor._get_content_files(document, session=Mock()) == []
 
     def test_get_content_files_handles_all_sources_and_duplicates(
         self, processor: _ForwardingBaseIndexProcessor
@@ -149,7 +149,7 @@ class TestBaseIndexProcessor:
             patch.object(processor, "_download_tool_file", return_value="tool-upload-id") as mock_tool_download,
             patch.object(processor, "_download_image", return_value="remote-upload-id") as mock_image_download,
         ):
-            files = processor._get_content_files(db_session, document, current_user=Mock())
+            files = processor._get_content_files(document, current_user=Mock(), session=db_session)
 
         assert len(files) == 5
         assert all(isinstance(file, AttachmentDocument) for file in files)
@@ -168,7 +168,7 @@ class TestBaseIndexProcessor:
         images = ["/files/tools/cccccccc-cccc-cccc-cccc-cccccccccccc.png", "https://example.com/remote.png"]
 
         with patch.object(processor, "_extract_markdown_images", return_value=images):
-            files = processor._get_content_files(Mock(), document, current_user=None)
+            files = processor._get_content_files(document, current_user=None, session=Mock())
 
         assert files == []
 
@@ -183,7 +183,7 @@ class TestBaseIndexProcessor:
         with (
             patch.object(processor, "_extract_markdown_images", return_value=images),
         ):
-            files = processor._get_content_files(db_session, document)
+            files = processor._get_content_files(document, session=db_session)
 
         assert files == []
 

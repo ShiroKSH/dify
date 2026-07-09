@@ -73,12 +73,14 @@ class TestQAIndexProcessor:
     def test_transform_rejects_none_process_rule(self, processor: QAIndexProcessor) -> None:
         session = MagicMock()
         with pytest.raises(ValueError, match="No process rule found"):
-            processor.transform(session, [Document(page_content="text", metadata={})], process_rule=None)
+            processor.transform([Document(page_content="text", metadata={})], process_rule=None, session=session)
 
     def test_transform_rejects_missing_rules_key(self, processor: QAIndexProcessor) -> None:
         session = MagicMock()
         with pytest.raises(ValueError, match="No rules found in process rule"):
-            processor.transform(session, [Document(page_content="text", metadata={})], process_rule={"mode": "custom"})
+            processor.transform(
+                [Document(page_content="text", metadata={})], process_rule={"mode": "custom"}, session=session
+            )
 
     def test_transform_preview_calls_formatter_once(
         self, processor: QAIndexProcessor, process_rule: dict[str, Any], fake_flask_app
@@ -112,12 +114,12 @@ class TestQAIndexProcessor:
         ):
             mock_current_app._get_current_object = Mock(return_value=fake_flask_app)
             result = processor.transform(
-                session,
                 [document],
                 process_rule=process_rule,
                 preview=True,
                 tenant_id="tenant-1",
                 doc_language="English",
+                session=session,
             )
 
         assert len(result) == 1
@@ -163,7 +165,11 @@ class TestQAIndexProcessor:
         ):
             mock_current_app._get_current_object = Mock(return_value=fake_flask_app)
             result = processor.transform(
-                session, documents, process_rule=process_rule, preview=False, tenant_id="tenant-1"
+                documents,
+                process_rule=process_rule,
+                preview=False,
+                tenant_id="tenant-1",
+                session=session,
             )
 
         assert len(result) == 2
@@ -243,9 +249,9 @@ class TestQAIndexProcessor:
             patch("core.rag.index_processor.processor.qa_index_processor.Vector") as mock_vector_cls,
         ):
             vector = mock_vector_cls.return_value
-            processor.clean(mock_session, dataset, ["node-1"], delete_summaries=True)
+            processor.clean(dataset, ["node-1"], delete_summaries=True, session=mock_session)
 
-        mock_summary.assert_called_once_with(mock_session, dataset, ["seg-1"])
+        mock_summary.assert_called_once_with(dataset, ["seg-1"], session=mock_session)
         vector.delete_by_ids.assert_called_once_with(["node-1"])
 
     def test_clean_handles_dataset_wide_cleanup(self, processor: QAIndexProcessor, dataset: Mock) -> None:
@@ -257,9 +263,9 @@ class TestQAIndexProcessor:
             patch("core.rag.index_processor.processor.qa_index_processor.Vector") as mock_vector_cls,
         ):
             vector = mock_vector_cls.return_value
-            processor.clean(session, dataset, None, delete_summaries=True)
+            processor.clean(dataset, None, delete_summaries=True, session=session)
 
-        mock_summary.assert_called_once_with(session, dataset, None)
+        mock_summary.assert_called_once_with(dataset, None, session=session)
         vector.delete.assert_called_once()
 
     def test_index_adds_documents_and_vectors_for_high_quality(
@@ -284,7 +290,7 @@ class TestQAIndexProcessor:
             patch("core.rag.index_processor.processor.qa_index_processor.DatasetDocumentStore") as mock_store_cls,
             patch("core.rag.index_processor.processor.qa_index_processor.Vector") as mock_vector_cls,
         ):
-            processor.index(session, dataset, dataset_document, {"qa_chunks": []})
+            processor.index(dataset, dataset_document, {"qa_chunks": []}, session)
 
         mock_store_cls.return_value.add_documents.assert_called_once()
         mock_vector_cls.return_value.create.assert_called_once()
@@ -307,7 +313,7 @@ class TestQAIndexProcessor:
             patch("core.rag.index_processor.processor.qa_index_processor.DatasetDocumentStore"),
         ):
             with pytest.raises(ValueError, match="must be high quality"):
-                processor.index(session, dataset, dataset_document, {"qa_chunks": []})
+                processor.index(dataset, dataset_document, {"qa_chunks": []}, session)
 
     def test_format_preview_returns_qa_preview(self, processor: QAIndexProcessor) -> None:
         qa_chunks = SimpleNamespace(qa_chunks=[SimpleNamespace(question="Q1", answer="A1")])

@@ -72,7 +72,7 @@ def _load_tenant(session: Session, workspace_id: str) -> Tenant:
 
 
 def _load_account(session: Session, account_id: object) -> Account:
-    account = AccountService.get_account_by_id(session, str(account_id)) if account_id else None
+    account = AccountService.get_account_by_id(str(account_id), session=session) if account_id else None
     if account is None:
         raise RuntimeError("authenticated account_id has no Account row")
     return account
@@ -236,7 +236,7 @@ class WorkspaceMemberApi(Resource):
     def delete(self, session: Session, workspace_id: str, member_id: str, *, auth_data: AuthData):
         operator = _load_account(session, auth_data.account_id)
         tenant = _load_tenant(session, workspace_id)
-        member = AccountService.get_account_by_id(session, member_id)
+        member = AccountService.get_account_by_id(member_id, session=session)
         if member is None:
             raise NotFound("member not found")
 
@@ -270,7 +270,7 @@ class WorkspaceMemberApi(Resource):
     ):
         operator = _load_account(session, auth_data.account_id)
         tenant = _load_tenant(session, workspace_id)
-        member = AccountService.get_account_by_id(session, member_id)
+        member = AccountService.get_account_by_id(member_id, session=session)
         if member is None:
             raise NotFound("member not found")
 

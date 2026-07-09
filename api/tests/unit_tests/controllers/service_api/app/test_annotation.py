@@ -224,9 +224,9 @@ class TestAnnotationListApi:
             response = handler(api, MagicMock(), app_model=app_model)
         assert response["page"] == 1
         assert response["limit"] == 20
-        session = get_mock.call_args.args[0]
+        session = get_mock.call_args.args[-1]
         assert isinstance(session, MagicMock)
-        assert get_mock.call_args.args == (session, "app", 1, 20, "")
+        assert get_mock.call_args.args == ("app", 1, 20, "", session)
 
     def test_get_accepts_valid_numeric_strings(self, app: Flask, monkeypatch: pytest.MonkeyPatch) -> None:
         annotation = SimpleNamespace(id="a1", question="q", content="a", created_at=0)
@@ -240,9 +240,9 @@ class TestAnnotationListApi:
         assert response["total"] == 1
         assert response["page"] == 2
         assert response["limit"] == 5
-        session = get_mock.call_args.args[0]
+        session = get_mock.call_args.args[-1]
         assert isinstance(session, MagicMock)
-        assert get_mock.call_args.args == (session, "app", 2, 5, "refund")
+        assert get_mock.call_args.args == ("app", 2, 5, "refund", session)
 
     @pytest.mark.parametrize("query_string", ["page=abc&limit=5", "page=1&limit=abc", "page=&limit=5", "limit=0"])
     def test_get_rejects_invalid_explicit_pagination_value(

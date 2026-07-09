@@ -302,7 +302,7 @@ class AccountService:
         return row is not None
 
     @staticmethod
-    def get_account_by_id(session: Session, account_id: str) -> Account | None:
+    def get_account_by_id(account_id: str, session: Session) -> Account | None:
         """Plain ``Account`` getter — no banned check, no tenant rotation,
         no ``last_active_at`` write. Use this from read-only identity
         endpoints (``/openapi/v1/account``) where ``load_user``'s

@@ -11,15 +11,15 @@ from models.model import AppMode, AppModelConfigDict
 class AppModelConfigService:
     @classmethod
     def validate_configuration(
-        cls, session: Session, tenant_id: str, config: dict[str, Any], app_mode: AppMode
+        cls, tenant_id: str, config: dict[str, Any], app_mode: AppMode, session: Session
     ) -> AppModelConfigDict:
         match app_mode:
             case AppMode.CHAT:
-                return ChatAppConfigManager.config_validate(session, tenant_id, config)
+                return ChatAppConfigManager.config_validate(tenant_id, config, session)
             case AppMode.AGENT_CHAT:
-                return AgentChatAppConfigManager.config_validate(session, tenant_id, config)
+                return AgentChatAppConfigManager.config_validate(tenant_id, config, session)
             case AppMode.COMPLETION:
-                return CompletionAppConfigManager.config_validate(session, tenant_id, config)
+                return CompletionAppConfigManager.config_validate(tenant_id, config, session)
             case AppMode.WORKFLOW | AppMode.ADVANCED_CHAT | AppMode.CHANNEL | AppMode.RAG_PIPELINE | AppMode.AGENT:
                 # Agent App presentation features go through AgentAppFeatureConfigService,
                 # not this legacy EasyUI model-config validator.

@@ -11,11 +11,11 @@ from core.rag.models.document import Document
 class _KeywordThatRaises(BaseKeyword):
     @override
     def create(self, session, texts: list[Document], **kwargs):
-        return super().create(session, texts, **kwargs)
+        return super().create(texts, session, **kwargs)
 
     @override
     def add_texts(self, session, texts: list[Document], **kwargs):
-        return super().add_texts(session, texts, **kwargs)
+        return super().add_texts(texts, session, **kwargs)
 
     @override
     def text_exists(self, id: str) -> bool:
@@ -23,7 +23,7 @@ class _KeywordThatRaises(BaseKeyword):
 
     @override
     def delete_by_ids(self, session, ids: list[str], **kwargs):
-        return super().delete_by_ids(session, ids, **kwargs)
+        return super().delete_by_ids(ids, session, **kwargs)
 
     @override
     def delete(self):
@@ -69,16 +69,16 @@ def test_abstract_methods_raise_not_implemented():
     session = MagicMock()
 
     with pytest.raises(NotImplementedError):
-        keyword.create(session, [])
+        keyword.create([], session)
 
     with pytest.raises(NotImplementedError):
-        keyword.add_texts(session, [])
+        keyword.add_texts([], session)
 
     with pytest.raises(NotImplementedError):
         keyword.text_exists("doc-1")
 
     with pytest.raises(NotImplementedError):
-        keyword.delete_by_ids(session, ["doc-1"])
+        keyword.delete_by_ids(["doc-1"], session)
 
     with pytest.raises(NotImplementedError):
         keyword.delete()

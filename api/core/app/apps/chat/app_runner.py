@@ -32,11 +32,11 @@ class ChatAppRunner(AppRunner):
 
     def run(
         self,
-        session: Session,
         application_generate_entity: ChatAppGenerateEntity,
         queue_manager: AppQueueManager,
         conversation: Conversation,
         message: Message,
+        session: Session,
     ):
         """
         Run application
@@ -118,12 +118,12 @@ class ChatAppRunner(AppRunner):
         if query:
             # annotation reply
             annotation_reply = self.query_app_annotations_to_reply(
-                session=session,
                 app_record=app_record,
                 message=message,
                 query=query,
                 user_id=application_generate_entity.user_id,
                 invoke_from=application_generate_entity.invoke_from,
+                session=session,
             )
 
             if annotation_reply:

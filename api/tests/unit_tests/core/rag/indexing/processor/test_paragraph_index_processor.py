@@ -69,10 +69,12 @@ class TestParagraphIndexProcessor:
     def test_transform_validates_process_rule(self, processor: ParagraphIndexProcessor) -> None:
         session = Mock()
         with pytest.raises(ValueError, match="No process rule found"):
-            processor.transform(session, [Document(page_content="text", metadata={})], process_rule=None)
+            processor.transform([Document(page_content="text", metadata={})], process_rule=None, session=session)
 
         with pytest.raises(ValueError, match="No rules found in process rule"):
-            processor.transform(session, [Document(page_content="text", metadata={})], process_rule={"mode": "custom"})
+            processor.transform(
+                [Document(page_content="text", metadata={})], process_rule={"mode": "custom"}, session=session
+            )
 
     def test_transform_validates_segmentation(
         self, processor: ParagraphIndexProcessor, process_rule: dict[str, Any]
@@ -86,9 +88,9 @@ class TestParagraphIndexProcessor:
         ):
             with pytest.raises(ValueError, match="No segmentation found in rules"):
                 processor.transform(
-                    session,
                     [Document(page_content="text", metadata={})],
                     process_rule={"mode": "custom", "rules": {"enabled": True}},
+                    session=session,
                 )
 
     def test_transform_builds_split_documents(
@@ -124,7 +126,7 @@ class TestParagraphIndexProcessor:
                 processor, "_get_content_files", return_value=[AttachmentDocument(page_content="image", metadata={})]
             ),
         ):
-            documents = processor.transform(session, [source_document], process_rule=process_rule)
+            documents = processor.transform([source_document], process_rule=process_rule, session=session)
 
         assert len(documents) == 1
         assert documents[0].page_content == "first"
@@ -157,7 +159,9 @@ class TestParagraphIndexProcessor:
             patch.object(processor, "_get_content_files", return_value=[]),
         ):
             processor.transform(
-                session, [Document(page_content="text", metadata={})], process_rule={"mode": "automatic"}
+                [Document(page_content="text", metadata={})],
+                process_rule={"mode": "automatic"},
+                session=session,
             )
 
         assert mock_validate.call_count == 1
@@ -189,7 +193,7 @@ class TestParagraphIndexProcessor:
         with patch("core.rag.index_processor.processor.paragraph_index_processor.Keyword") as mock_keyword_cls:
             processor.load(dataset, docs, keywords_list=keywords_list, session=session)
 
-        mock_keyword_cls.return_value.add_texts.assert_called_once_with(session, docs, keywords_list=keywords_list)
+        mock_keyword_cls.return_value.add_texts.assert_called_once_with(docs, session, keywords_list=keywords_list)
 
     def test_load_uses_keyword_add_texts_without_keywords_when_economy(
         self, processor: ParagraphIndexProcessor, dataset: Mock
@@ -201,7 +205,7 @@ class TestParagraphIndexProcessor:
         with patch("core.rag.index_processor.processor.paragraph_index_processor.Keyword") as mock_keyword_cls:
             processor.load(dataset, docs, session=session)
 
-        mock_keyword_cls.return_value.add_texts.assert_called_once_with(session, docs)
+        mock_keyword_cls.return_value.add_texts.assert_called_once_with(docs, session)
 
     def test_clean_deletes_summaries_and_vector(self, processor: ParagraphIndexProcessor, dataset: Mock) -> None:
         scalars_result = Mock()
@@ -216,9 +220,9 @@ class TestParagraphIndexProcessor:
             patch("core.rag.index_processor.processor.paragraph_index_processor.Vector") as mock_vector_cls,
         ):
             vector = mock_vector_cls.return_value
-            processor.clean(session, dataset, ["node-1"], delete_summaries=True)
+            processor.clean(dataset, ["node-1"], delete_summaries=True, session=session)
 
-        mock_summary.assert_called_once_with(session, dataset, ["seg-1"])
+        mock_summary.assert_called_once_with(dataset, ["seg-1"], session=session)
         vector.delete_by_ids.assert_called_once_with(["node-1"])
 
     def test_clean_economy_deletes_summaries_and_keywords(
@@ -233,18 +237,18 @@ class TestParagraphIndexProcessor:
             ) as mock_summary,
             patch("core.rag.index_processor.processor.paragraph_index_processor.Keyword") as mock_keyword_cls,
         ):
-            processor.clean(session, dataset, None, delete_summaries=True)
+            processor.clean(dataset, None, delete_summaries=True, session=session)
 
-        mock_summary.assert_called_once_with(session, dataset, None)
+        mock_summary.assert_called_once_with(dataset, None, session=session)
         mock_keyword_cls.return_value.delete.assert_called_once()
 
     def test_clean_deletes_keywords_by_ids(self, processor: ParagraphIndexProcessor, dataset: Mock) -> None:
         dataset.indexing_technique = IndexTechniqueType.ECONOMY
         session = Mock()
         with patch("core.rag.index_processor.processor.paragraph_index_processor.Keyword") as mock_keyword_cls:
-            processor.clean(session, dataset, ["node-2"], with_keywords=True)
+            processor.clean(dataset, ["node-2"], with_keywords=True, session=session)
 
-        mock_keyword_cls.return_value.delete_by_ids.assert_called_once_with(session, ["node-2"])
+        mock_keyword_cls.return_value.delete_by_ids.assert_called_once_with(["node-2"], session)
 
     def test_index_list_chunks_high_quality(
         self, processor: ParagraphIndexProcessor, dataset: Mock, dataset_document: Mock
@@ -263,7 +267,7 @@ class TestParagraphIndexProcessor:
             ) as mock_store_cls,
             patch("core.rag.index_processor.processor.paragraph_index_processor.Vector") as mock_vector_cls,
         ):
-            processor.index(session, dataset, dataset_document, ["chunk-1", "chunk-2"])
+            processor.index(dataset, dataset_document, ["chunk-1", "chunk-2"], session)
 
         mock_store_cls.return_value.add_documents.assert_called_once()
         mock_vector_cls.return_value.create.assert_called_once()
@@ -283,7 +287,7 @@ class TestParagraphIndexProcessor:
             patch("core.rag.index_processor.processor.paragraph_index_processor.DatasetDocumentStore"),
             patch("core.rag.index_processor.processor.paragraph_index_processor.Keyword") as mock_keyword_cls,
         ):
-            processor.index(session, dataset, dataset_document, ["chunk-3"])
+            processor.index(dataset, dataset_document, ["chunk-3"], session)
 
         mock_keyword_cls.return_value.add_texts.assert_called_once()
 
@@ -317,7 +321,7 @@ class TestParagraphIndexProcessor:
             patch("core.rag.index_processor.processor.paragraph_index_processor.DatasetDocumentStore"),
             patch("core.rag.index_processor.processor.paragraph_index_processor.Vector"),
         ):
-            processor.index(session, dataset, dataset_document, {"general_chunks": []})
+            processor.index(dataset, dataset_document, {"general_chunks": []}, session)
 
         assert mock_files.call_count == 1
 
@@ -342,7 +346,7 @@ class TestParagraphIndexProcessor:
             ),
         ):
             with pytest.raises(ValueError, match="Invalid account"):
-                processor.index(session, dataset, dataset_document, {"general_chunks": []})
+                processor.index(dataset, dataset_document, {"general_chunks": []}, session)
 
     def test_format_preview_validates_chunk_shape(self, processor: ParagraphIndexProcessor) -> None:
         preview = processor.format_preview(["chunk-1", "chunk-2"])

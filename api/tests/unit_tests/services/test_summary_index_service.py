@@ -790,7 +790,7 @@ def test_delete_summaries_for_segments_deletes_vectors_and_records(monkeypatch: 
     vector_instance = MagicMock()
     monkeypatch.setattr(summary_module, "Vector", MagicMock(return_value=vector_instance))
 
-    SummaryIndexService.delete_summaries_for_segments(session, dataset, segment_ids=[summary.chunk_id])
+    SummaryIndexService.delete_summaries_for_segments(dataset, segment_ids=[summary.chunk_id], session=session)
     vector_instance.delete_by_ids.assert_called_once_with(["n1"])
     session.delete.assert_called_once_with(summary)
     session.flush.assert_called_once()
@@ -800,7 +800,7 @@ def test_delete_summaries_for_segments_no_summaries_noop(monkeypatch: pytest.Mon
     dataset = _dataset()
     session = MagicMock()
     session.scalars.return_value.all.return_value = []
-    SummaryIndexService.delete_summaries_for_segments(session, dataset)
+    SummaryIndexService.delete_summaries_for_segments(dataset, session=session)
     session.flush.assert_not_called()
 
 
