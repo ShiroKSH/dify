@@ -107,7 +107,9 @@ class TestChatAppGenerator:
             patch("core.app.apps.chat.app_generator.threading.Thread") as mock_thread,
         ):
             mock_thread.return_value.start.return_value = None
-            result = generator.generate(app_model, user, args, InvokeFrom.DEBUGGER, streaming=False, session=MagicMock())
+            result = generator.generate(
+                app_model, user, args, InvokeFrom.DEBUGGER, streaming=False, session=MagicMock()
+            )
 
         assert result == {"ok": True}
         assert generate_entity.call_args.kwargs["extras"]["trace_session_id"] == "session-1"
