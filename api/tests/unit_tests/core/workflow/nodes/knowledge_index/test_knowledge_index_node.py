@@ -579,6 +579,7 @@ class TestKnowledgeIndexNode:
         # Assert
         assert mock_summary_index_service.generate_and_vectorize_summary.called
         assert mock_index_processor.index_and_clean.called
+        session.commit.assert_called_once()
         assert result == {"status": "indexed"}
 
     def test_version_method(self):
@@ -672,4 +673,5 @@ class TestInvokeKnowledgeIndex:
         mock_index_processor.index_and_clean.assert_called_once_with(
             dataset_id, document_id, original_document_id, chunks, batch, summary_setting, session=session
         )
+        session.commit.assert_called_once()
         assert result == {"status": "indexed"}

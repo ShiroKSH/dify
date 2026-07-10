@@ -67,7 +67,11 @@ class IndexingRunner:
             session.flush()
 
     def run(self, dataset_documents: list[DatasetDocument], session: Session):
-        """Run the indexing process."""
+        """Run indexing with commits before slow transforms and parallel index workers.
+
+        The phase commits keep document locks short and make newly created segments
+        visible to the worker sessions used for keyword and vector indexing.
+        """
         for dataset_document in dataset_documents:
             document_id = dataset_document.id
             try:
@@ -93,6 +97,7 @@ class IndexingRunner:
                 index_processor = IndexProcessorFactory(index_type).init_index_processor()
                 # extract
                 text_docs = self._extract(index_processor, requeried_document, processing_rule.to_dict(), session)
+                session.commit()
 
                 # transform
                 current_user = session.get(Account, requeried_document.created_by)
@@ -110,6 +115,7 @@ class IndexingRunner:
                 )
                 # save segment
                 self._load_segments(dataset, requeried_document, documents, session)
+                session.commit()
 
                 # load
                 self._load(
@@ -157,7 +163,7 @@ class IndexingRunner:
                 if requeried_document.doc_form == IndexStructureType.PARENT_CHILD_INDEX:
                     # delete child chunks
                     session.execute(delete(ChildChunk).where(ChildChunk.segment_id == document_segment.id))
-            session.flush()
+            session.commit()
             # get the process rule
             stmt = select(DatasetProcessRule).where(DatasetProcessRule.id == requeried_document.dataset_process_rule_id)
             processing_rule = session.scalar(stmt)
@@ -168,6 +174,7 @@ class IndexingRunner:
             index_processor = IndexProcessorFactory(index_type).init_index_processor()
             # extract
             text_docs = self._extract(index_processor, requeried_document, processing_rule.to_dict(), session)
+            session.commit()
 
             # transform
             current_user = session.get(Account, requeried_document.created_by)
@@ -185,6 +192,7 @@ class IndexingRunner:
             )
             # save segment
             self._load_segments(dataset, requeried_document, documents, session)
+            session.commit()
 
             # load
             self._load(

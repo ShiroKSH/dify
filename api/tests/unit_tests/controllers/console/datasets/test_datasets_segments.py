@@ -1,5 +1,6 @@
 from inspect import unwrap
 from types import SimpleNamespace
+from typing import Any, cast
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -641,7 +642,8 @@ class TestDatasetDocumentSegmentBatchImportApi:
 
 class TestChildChunkAddApi:
     def test_patch_documents_batch_update_payload(self):
-        api_doc = ChildChunkAddApi.patch.__apidoc__
+        patch_method = cast(Any, ChildChunkAddApi.patch)
+        api_doc = cast(dict[str, Any], patch_method.__apidoc__)
         expected_model = ChildChunkBatchUpdatePayload.__name__
         assert [model.name for model in api_doc["expect"]] == [expected_model]
 

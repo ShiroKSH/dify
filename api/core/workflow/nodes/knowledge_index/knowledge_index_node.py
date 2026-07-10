@@ -147,6 +147,8 @@ class KnowledgeIndexNode(Node[KnowledgeIndexNodeData]):
         rst = self.index_processor.index_and_clean(
             dataset_id, document_id, original_document_id, chunks, batch, summary_index_setting, session=session
         )
+        # Summary generation opens independent sessions and must see the indexed rows.
+        session.commit()
         self.summary_index_service.generate_and_vectorize_summary(
             dataset_id, document_id, is_preview, summary_index_setting
         )

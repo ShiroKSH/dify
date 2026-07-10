@@ -357,7 +357,7 @@ class DataSourceNotionIndexingEstimateApi(Resource):
     @console_ns.expect(console_ns.models[NotionEstimatePayload.__name__])
     @console_ns.response(200, "Success", console_ns.models[IndexingEstimate.__name__])
     @with_current_tenant_id
-    @with_session(write=False)
+    @with_session
     def post(self, session: Session, current_tenant_id: str) -> tuple[dict[str, Any], int]:
         payload = NotionEstimatePayload.model_validate(console_ns.payload or {})
         args = payload.model_dump()

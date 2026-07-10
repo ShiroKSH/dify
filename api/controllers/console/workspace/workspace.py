@@ -314,14 +314,14 @@ class TenantApi(Resource):
             tenants = TenantService.get_join_tenants(current_user, session=session)
             # if there is any tenant, switch to the first one
             if len(tenants) > 0:
-                TenantService.switch_tenant(current_user, tenants[0].id, session=session)
+                TenantService.switch_tenant(current_user, tenants[0].id, session=session, commit=False)
                 tenant = tenants[0]
             # else, raise Unauthorized
             else:
                 raise Unauthorized("workspace is archived")
 
         return (
-            dump_response(TenantInfoResponse, WorkspaceService.get_tenant_info(tenant, session=db.session())),
+            dump_response(TenantInfoResponse, WorkspaceService.get_tenant_info(tenant, session=session)),
             HTTPStatus.OK,
         )
 
@@ -341,7 +341,7 @@ class SwitchWorkspaceApi(Resource):
 
         # Check whether the tenant_id belongs to the current account.
         try:
-            TenantService.switch_tenant(current_user, args.tenant_id, session=session)
+            TenantService.switch_tenant(current_user, args.tenant_id, session=session, commit=False)
         except Exception:
             raise AccountNotLinkTenantError("Account not link tenant")
 
@@ -350,7 +350,7 @@ class SwitchWorkspaceApi(Resource):
             raise ValueError("Tenant not found")
 
         return SwitchWorkspaceResponse(
-            result="success", new_tenant=WorkspaceService.get_tenant_info(new_tenant, session=db.session())
+            result="success", new_tenant=WorkspaceService.get_tenant_info(new_tenant, session=session)
         ).model_dump(mode="json")
 
 
@@ -383,7 +383,7 @@ class CustomConfigWorkspaceApi(Resource):
         tenant.custom_config_dict = custom_config_dict
 
         return WorkspaceTenantResultResponse(
-            result="success", tenant=WorkspaceService.get_tenant_info(tenant, session=db.session())
+            result="success", tenant=WorkspaceService.get_tenant_info(tenant, session=session)
         ).model_dump(mode="json")
 
 
@@ -451,7 +451,7 @@ class WorkspaceInfoApi(Resource):
         tenant.name = args.name
 
         return WorkspaceTenantResultResponse(
-            result="success", tenant=WorkspaceService.get_tenant_info(tenant, session=db.session())
+            result="success", tenant=WorkspaceService.get_tenant_info(tenant, session=session)
         ).model_dump(mode="json")
 
 

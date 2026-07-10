@@ -557,7 +557,7 @@ def test_agent_publish_and_build_draft_routes_call_composer_service(
 ) -> None:
     agent_id = "00000000-0000-0000-0000-000000000001"
     current_user = SimpleNamespace(id=account_id)
-    captured: dict[str, object] = {}
+    captured: dict[str, dict[str, object]] = {}
 
     def publish_agent_app_draft(**kwargs: object) -> dict[str, object]:
         captured["publish"] = kwargs
@@ -639,7 +639,7 @@ def test_agent_publish_and_build_draft_routes_call_composer_service(
     assert captured["save"]["tenant_id"] == "tenant-1"
     assert captured["save"]["agent_id"] == agent_id
     assert captured["save"]["account_id"] == account_id
-    assert captured["save"]["payload"].variant == ComposerVariant.AGENT_APP
+    assert cast(Any, captured["save"]["payload"]).variant == ComposerVariant.AGENT_APP
     with app.test_request_context(
         "/console/api/agent/00000000-0000-0000-0000-000000000001/build-draft/apply", method="POST"
     ):

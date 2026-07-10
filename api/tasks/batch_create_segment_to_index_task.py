@@ -174,7 +174,7 @@ def batch_create_segment_to_index_task(
             dataset_document.word_count += word_count_change
             session.add(dataset_document)
 
-    with session_factory.create_session() as session:
+    with session_factory.create_session() as session, session.begin():
         dataset = session.get(Dataset, dataset_id)
         if dataset:
             VectorService.create_segments_vector(

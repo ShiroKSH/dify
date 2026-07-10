@@ -91,7 +91,20 @@ def _document_indexing(dataset_id: str, document_ids: Sequence[str]):
             session.commit()
             return
 
-    # Phase 1: Update status to parsing and execute indexing in one transaction.
+    # Phase 1: Persist parsing status before slow extraction and vector operations.
+    with session_factory.create_session() as session, session.begin():
+        documents: list[Document] = list(
+            session.scalars(
+                select(Document).where(Document.id.in_(document_ids), Document.dataset_id == dataset_id)
+            ).all()
+        )
+
+        for document in documents:
+            document.indexing_status = IndexingStatus.PARSING
+            document.processing_started_at = naive_utc_now()
+            session.add(document)
+
+    # Phase 2: Execute indexing without holding locks from the parsing-status update.
     has_error = False
     try:
         indexing_runner = IndexingRunner()
@@ -101,17 +114,11 @@ def _document_indexing(dataset_id: str, document_ids: Sequence[str]):
                 logger.info(click.style(f"Dataset is not found: {dataset_id}", fg="yellow"))
                 return
 
-            documents: list[Document] = list(
+            documents = list(
                 session.scalars(
                     select(Document).where(Document.id.in_(document_ids), Document.dataset_id == dataset_id)
                 ).all()
             )
-
-            for document in documents:
-                document.indexing_status = IndexingStatus.PARSING
-                document.processing_started_at = naive_utc_now()
-                session.add(document)
-            session.flush()
 
             indexing_runner.run(documents, session)
             session.commit()

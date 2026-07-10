@@ -183,12 +183,14 @@ def _db_mock() -> MagicMock:
 def test_switch_route_registered(openapi_app: Flask):
     rule = _rule(openapi_app, "/openapi/v1/workspaces/<string:workspace_id>:switch")
     assert openapi_app.view_functions[rule.endpoint].view_class is WorkspaceSwitchApi
+    assert rule.methods is not None
     assert "POST" in rule.methods
 
 
 def test_members_route_registered(openapi_app: Flask):
     rule = _rule(openapi_app, "/openapi/v1/workspaces/<string:workspace_id>/members")
     assert openapi_app.view_functions[rule.endpoint].view_class is WorkspaceMembersApi
+    assert rule.methods is not None
     assert "GET" in rule.methods
     assert "POST" in rule.methods
 
@@ -196,6 +198,7 @@ def test_members_route_registered(openapi_app: Flask):
 def test_member_by_id_route_registered(openapi_app: Flask):
     rule = _rule(openapi_app, "/openapi/v1/workspaces/<string:workspace_id>/members/<string:member_id>")
     assert openapi_app.view_functions[rule.endpoint].view_class is WorkspaceMemberApi
+    assert rule.methods is not None
     assert "DELETE" in rule.methods
     assert "PUT" in rule.methods
 
@@ -297,7 +300,7 @@ def test_switch_returns_workspace_detail_with_current_true(
 
     assert body["id"] == ws_id
     assert body["current"] is True
-    assert switch_mock.called
+    switch_mock.assert_called_once_with(mock_db.session.get.return_value, ws_id, session=mock_db.session, commit=False)
 
 
 def test_switch_404s_when_service_raises_account_not_link_tenant(

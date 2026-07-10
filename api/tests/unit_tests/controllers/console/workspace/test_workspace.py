@@ -2,7 +2,7 @@ import logging
 from http import HTTPStatus
 from inspect import unwrap
 from io import BytesIO
-from unittest.mock import MagicMock, patch
+from unittest.mock import ANY, MagicMock, patch
 
 import pytest
 from flask import Flask
@@ -308,13 +308,14 @@ class TestTenantApi:
         with (
             app.test_request_context("/workspaces/current"),
             patch("controllers.console.workspace.workspace.TenantService.get_join_tenants", return_value=[new_tenant]),
-            patch("controllers.console.workspace.workspace.TenantService.switch_tenant"),
+            patch("controllers.console.workspace.workspace.TenantService.switch_tenant") as switch_tenant,
             patch(
                 "controllers.console.workspace.workspace.WorkspaceService.get_tenant_info", return_value={"id": "new"}
             ),
         ):
             result, status = method(api, MagicMock(), user)
         assert result["id"] == "new"
+        switch_tenant.assert_called_once_with(user, new_tenant.id, session=ANY, commit=False)
 
     def test_post_archived_no_tenant(self, app: Flask):
         api = TenantApi()
@@ -377,7 +378,7 @@ class TestSwitchWorkspaceApi:
         user = make_account()
         with (
             app.test_request_context("/workspaces/switch", json=payload),
-            patch("controllers.console.workspace.workspace.TenantService.switch_tenant"),
+            patch("controllers.console.workspace.workspace.TenantService.switch_tenant") as switch_tenant,
             patch(
                 "controllers.console.workspace.workspace.WorkspaceService.get_tenant_info", return_value={"id": "t2"}
             ),
@@ -386,6 +387,7 @@ class TestSwitchWorkspaceApi:
             session.get.return_value = tenant
             result = method(api, session, user)
         assert result["result"] == "success"
+        switch_tenant.assert_called_once_with(user, "t2", session=session, commit=False)
 
     def test_switch_not_linked(self, app: Flask):
         api = SwitchWorkspaceApi()

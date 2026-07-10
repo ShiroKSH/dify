@@ -587,11 +587,11 @@ class TestAdvancedChatGenerateTaskPipeline:
         def _hit_retriever(event):
             calls["retriever"] += 1
 
-        def _hit_annotation(session, event):
+        def _hit_annotation(_manager, event, session):
             calls["annotation"] += 1
 
         pipeline._message_cycle_manager.handle_retriever_resources = _hit_retriever
-        pipeline._message_cycle_manager.handle_annotation_reply = _hit_annotation
+        monkeypatch.setattr(type(pipeline._message_cycle_manager), "handle_annotation_reply", _hit_annotation)
 
         retriever_event = QueueRetrieverResourcesEvent(retriever_resources=[])
         annotation_event = QueueAnnotationReplyEvent(message_annotation_id="ann")

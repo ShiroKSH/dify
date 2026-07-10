@@ -523,7 +523,7 @@ class AgentAppListApi(Resource):
     @account_initialization_required
     @with_current_user
     @with_current_tenant_id
-    @with_session(write=False)
+    @with_session
     def get(self, session: Session, current_tenant_id: str, current_user: Account):
         args = query_params_from_request(AppListQuery, list_fields=APP_LIST_QUERY_ARRAY_FIELDS)
         params = AppListParams(
@@ -560,7 +560,7 @@ class AgentAppListApi(Resource):
     @edit_permission_required
     @with_current_user
     @with_current_tenant_id
-    @with_session(write=False)
+    @with_session
     def post(self, session: Session, current_tenant_id: str, current_user: Account):
         args = AgentAppCreatePayload.model_validate(console_ns.payload)
         params = CreateAppParams(
@@ -586,7 +586,7 @@ class AgentAppApi(Resource):
     @enterprise_license_required
     @with_current_user
     @with_current_tenant_id
-    @with_session(write=False)
+    @with_session
     def get(self, session: Session, tenant_id: str, current_user: Account, agent_id: UUID):
         app_model = resolve_agent_runtime_app_model(tenant_id=tenant_id, agent_id=agent_id)
         return _serialize_agent_app_detail(session, app_model, current_user=current_user, agent_id=str(agent_id))
@@ -601,7 +601,7 @@ class AgentAppApi(Resource):
     @edit_permission_required
     @with_current_user
     @with_current_tenant_id
-    @with_session(write=False)
+    @with_session
     def put(self, session: Session, tenant_id: str, current_user: Account, agent_id: UUID):
         app_model = _resolve_agent_app_model(tenant_id=tenant_id, agent_id=agent_id)
         args = AgentAppUpdatePayload.model_validate(console_ns.payload)
@@ -625,7 +625,7 @@ class AgentAppApi(Resource):
     @account_initialization_required
     @edit_permission_required
     @with_current_tenant_id
-    @with_session(write=False)
+    @with_session
     def delete(self, session: Session, tenant_id: str, agent_id: UUID):
         app_model = _resolve_agent_app_model(tenant_id=tenant_id, agent_id=agent_id)
         AppService().delete_app(app_model, session=session)
@@ -790,7 +790,7 @@ class AgentAppCopyApi(Resource):
     @edit_permission_required
     @with_current_user
     @with_current_tenant_id
-    @with_session(write=False)
+    @with_session
     def post(self, session: Session, tenant_id: str, current_user: Account, agent_id: UUID):
         args = AgentAppCopyPayload.model_validate(console_ns.payload or {})
         copied_app = _agent_roster_service(session).duplicate_agent_app(
@@ -831,7 +831,7 @@ class AgentApiStatusApi(Resource):
     @account_initialization_required
     @rbac_permission_required(RBACResourceScope.APP, RBACPermission.APP_RELEASE_AND_VERSION)
     @with_current_tenant_id
-    @with_session(write=False)
+    @with_session
     def post(self, session: Session, tenant_id: str, agent_id: UUID):
         app_model = _resolve_agent_app_model(tenant_id=tenant_id, agent_id=agent_id)
         args = AgentApiStatusPayload.model_validate(console_ns.payload)

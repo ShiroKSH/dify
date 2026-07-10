@@ -132,7 +132,7 @@ class WorkspaceSwitchApi(Resource):
         account = _load_account(session, auth_data.account_id)
 
         try:
-            TenantService.switch_tenant(account, workspace_id, session=session)
+            TenantService.switch_tenant(account, workspace_id, session=session, commit=False)
         except AccountNotLinkTenantError:
             raise NotFound("workspace not found")
 

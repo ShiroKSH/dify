@@ -815,7 +815,7 @@ class DatasetIndexingEstimateApi(Resource):
     @account_initialization_required
     @console_ns.expect(console_ns.models[IndexingEstimatePayload.__name__])
     @with_current_tenant_id
-    @with_session(write=False)
+    @with_session
     def post(self, session: Session, current_tenant_id: str):
         payload = IndexingEstimatePayload.model_validate(console_ns.payload or {})
         args = payload.model_dump()

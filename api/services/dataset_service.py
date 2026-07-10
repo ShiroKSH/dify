@@ -377,7 +377,7 @@ class DatasetService:
 
     @staticmethod
     def get_datasets_by_ids(
-        ids: list[str],
+        ids: list[str] | None,
         tenant_id: str,
         user=None,
         accessible_dataset_ids: list[str] | None = None,
@@ -386,7 +386,7 @@ class DatasetService:
         session: Session,
     ):
         # Check if ids is not empty to avoid WHERE false condition
-        if not ids or len(ids) == 0:
+        if not ids:
             return [], 0
         stmt = select(Dataset).where(Dataset.id.in_(ids), Dataset.tenant_id == tenant_id)
 

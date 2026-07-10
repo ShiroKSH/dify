@@ -411,6 +411,7 @@ class TestSegmentServiceMockedBehavior:
             tenant_id=mock_document.tenant_id,
             page=1,
             limit=20,
+            session=MagicMock(),
         )
 
         assert len(segments) == 2
@@ -501,6 +502,7 @@ class TestChildChunkServiceMockedBehavior:
             dataset_id=str(uuid.uuid4()),
             page=1,
             limit=20,
+            session=MagicMock(),
         )
 
         assert len(result.items) == 2

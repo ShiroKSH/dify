@@ -975,6 +975,19 @@ class TestTenantService:
             assert mock_tenant_join.last_opened_at == mock_now
             self._assert_database_operations_called(mock_db)
 
+    def test_switch_tenant_defers_commit_to_caller(self):
+        account = TestAccountAssociatedDataFactory.create_account_mock()
+        tenant_join = TestAccountAssociatedDataFactory.create_tenant_join_mock(
+            tenant_id="tenant-456", account_id="user-123", current=False
+        )
+        session = MagicMock()
+        session.scalar.return_value = tenant_join
+
+        TenantService.switch_tenant(account, "tenant-456", session=session, commit=False)
+
+        session.flush.assert_called_once_with()
+        session.commit.assert_not_called()
+
     def test_switch_tenant_no_tenant_id(self):
         """Test tenant switching without providing tenant ID."""
         # Setup test data

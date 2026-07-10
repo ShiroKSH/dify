@@ -884,11 +884,13 @@ class TestIndexingRunnerRun:
             patch.object(runner, "_load"),
         ):
             # Act
+            mock_dependencies["session"].commit.reset_mock()
             runner.run([doc], mock_dependencies["session"])
 
         # Assert - verify the methods were called
         # Since we're mocking the internal methods, we just verify no exceptions were raised
 
+        mock_dependencies["session"].commit.reset_mock()
         with (
             patch.object(runner, "_extract", return_value=[Document(page_content="Test", metadata={})]) as mock_extract,
             patch.object(
@@ -907,6 +909,7 @@ class TestIndexingRunnerRun:
         mock_transform.assert_called_once()
         mock_load_segments.assert_called_once()
         mock_load.assert_called_once()
+        assert mock_dependencies["session"].commit.call_count == 2
 
         mock_processor = MagicMock()
         mock_dependencies["factory"].return_value.init_index_processor.return_value = mock_processor
