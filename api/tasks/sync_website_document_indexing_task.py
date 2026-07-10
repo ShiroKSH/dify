@@ -81,12 +81,13 @@ def sync_website_document_indexing_task(dataset_id: str, document_id: str):
             if segment_ids:
                 segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.id.in_(segment_ids))
                 session.execute(segment_delete_stmt)
-            session.flush()
+            session.commit()
 
             document.indexing_status = IndexingStatus.PARSING
             document.processing_started_at = naive_utc_now()
             session.add(document)
-            session.flush()
+            # Release document/segment locks before extraction starts.
+            session.commit()
 
             indexing_runner = IndexingRunner()
             indexing_runner.run([document], session)

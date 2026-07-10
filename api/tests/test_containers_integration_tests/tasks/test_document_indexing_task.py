@@ -55,14 +55,14 @@ class TestDocumentIndexingTasks:
         """Return the document batch passed to the runner."""
         return mock_external_service_dependencies["indexing_runner_instance"].run.call_args.args[0]
 
-    def _assert_documents_waiting(self, db_session_with_containers: Session, document_ids: list[str]) -> None:
-        """Assert target documents remain unchanged when indexing transaction rolls back."""
+    def _assert_documents_parsing(self, db_session_with_containers: Session, document_ids: list[str]) -> None:
+        """Assert the short status transaction remains committed when the runner exits early."""
         db_session_with_containers.expire_all()
         for doc_id in document_ids:
             updated_document = db_session_with_containers.query(Document).where(Document.id == doc_id).first()
             assert updated_document is not None
-            assert updated_document.indexing_status == IndexingStatus.WAITING
-            assert updated_document.processing_started_at is None
+            assert updated_document.indexing_status == IndexingStatus.PARSING
+            assert updated_document.processing_started_at is not None
 
     def _create_test_dataset_and_documents(
         self, db_session_with_containers: Session, mock_external_service_dependencies, document_count=3
@@ -381,8 +381,8 @@ class TestDocumentIndexingTasks:
         mock_external_service_dependencies["indexing_runner"].assert_called_once()
         mock_external_service_dependencies["indexing_runner_instance"].run.assert_called_once()
 
-        # The status update and runner execution share one transaction, so runner failure rolls back parsing state.
-        self._assert_documents_waiting(db_session_with_containers, document_ids)
+        # Parsing status is committed before the runner starts, so runner failure cannot roll it back.
+        self._assert_documents_parsing(db_session_with_containers, document_ids)
 
     def test_document_indexing_task_mixed_document_states(
         self, db_session_with_containers: Session, mock_external_service_dependencies
@@ -601,8 +601,8 @@ class TestDocumentIndexingTasks:
         mock_external_service_dependencies["indexing_runner"].assert_called_once()
         mock_external_service_dependencies["indexing_runner_instance"].run.assert_called_once()
 
-        # DocumentIsPausedError rolls back the indexing transaction and leaves persisted state unchanged.
-        self._assert_documents_waiting(db_session_with_containers, document_ids)
+        # The pause stops the runner but does not undo the earlier parsing-status transaction.
+        self._assert_documents_parsing(db_session_with_containers, document_ids)
 
     # ==================== NEW TESTS FOR REFACTORED FUNCTIONS ====================
     def test_old_document_indexing_task_success(
@@ -835,8 +835,8 @@ class TestDocumentIndexingTasks:
         mock_external_service_dependencies["indexing_runner"].assert_called_once()
         mock_external_service_dependencies["indexing_runner_instance"].run.assert_called_once()
 
-        # The core indexing error rolls back document status, but the tenant queue still advances.
-        self._assert_documents_waiting(db_session_with_containers, document_ids)
+        # The core indexing error does not undo the earlier parsing status, and the tenant queue still advances.
+        self._assert_documents_parsing(db_session_with_containers, document_ids)
 
         # Verify waiting task was still processed despite core processing error
         mock_task_func.apply_async.assert_called_once()

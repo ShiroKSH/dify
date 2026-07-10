@@ -300,7 +300,7 @@ class AgentDriveListApi(Resource):
             return _agent_not_bound()
         try:
             items = AgentDriveService().manifest(
-                tenant_id=app_model.tenant_id, agent_id=agent_id, prefix=query.prefix, session=db.session()
+                tenant_id=app_model.tenant_id, agent_id=agent_id, prefix=query.prefix, session=session
             )
         except AgentDriveError as exc:
             return _handle(exc)
@@ -326,9 +326,7 @@ class AgentDriveSkillListApi(Resource):
         if not agent_id:
             return _agent_not_bound()
         try:
-            items = AgentDriveService().list_skills(
-                tenant_id=app_model.tenant_id, agent_id=agent_id, session=db.session()
-            )
+            items = AgentDriveService().list_skills(tenant_id=app_model.tenant_id, agent_id=agent_id, session=session)
         except AgentDriveError as exc:
             return _handle(exc)
         return {"items": items}
@@ -362,7 +360,7 @@ class AgentDriveSkillInspectApi(Resource):
                     tenant_id=app_model.tenant_id,
                     agent_id=agent_id,
                     skill_path=skill_path,
-                    session=db.session(),
+                    session=session,
                 )
             )
         except AgentDriveError as exc:
@@ -387,7 +385,7 @@ class AgentDrivePreviewApi(Resource):
             return _agent_not_bound()
         try:
             return AgentDriveService().preview(
-                tenant_id=app_model.tenant_id, agent_id=agent_id, key=query.key, session=db.session()
+                tenant_id=app_model.tenant_id, agent_id=agent_id, key=query.key, session=session
             )
         except AgentDriveError as exc:
             return _handle(exc)
@@ -411,7 +409,7 @@ class AgentDriveDownloadApi(Resource):
             return _agent_not_bound()
         try:
             url = AgentDriveService().download_url(
-                tenant_id=app_model.tenant_id, agent_id=agent_id, key=query.key, session=db.session()
+                tenant_id=app_model.tenant_id, agent_id=agent_id, key=query.key, session=session
             )
         except AgentDriveError as exc:
             return _handle(exc)

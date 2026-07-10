@@ -50,6 +50,8 @@ def document_indexing_update_task(dataset_id: str, document_id: str):
             index_type = document.doc_form
             segments = session.scalars(select(DocumentSegment).where(DocumentSegment.document_id == document_id)).all()
             index_node_ids = [segment.index_node_id for segment in segments if segment.index_node_id]
+            # Persist the parsing status before vector cleanup and extraction.
+            session.commit()
 
             clean_success = False
             try:
@@ -83,11 +85,12 @@ def document_indexing_update_task(dataset_id: str, document_id: str):
                     return
                 document.indexing_status = IndexingStatus.PARSING
                 document.processing_started_at = naive_utc_now()
+                session.commit()
 
             if clean_success:
                 segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.document_id == document_id)
                 session.execute(segment_delete_stmt)
-                session.flush()
+                session.commit()
 
             indexing_runner = IndexingRunner()
             indexing_runner.run([document], session)

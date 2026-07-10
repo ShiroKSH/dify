@@ -41,7 +41,8 @@ def handle(sender, **kwargs):
                 document.processing_started_at = naive_utc_now()
                 documents.append(document)
                 session.add(document)
-            session.flush()
+            # Persist the status transition before extraction and indexing begin.
+            session.commit()
 
             indexing_runner.run(documents, session)
             session.commit()

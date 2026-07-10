@@ -21,7 +21,7 @@ from core.app.apps.exc import GenerateTaskStoppedError
 from core.app.apps.message_based_app_generator import MessageBasedAppGenerator
 from core.app.apps.message_based_app_queue_manager import MessageBasedAppQueueManager
 from core.app.entities.app_invoke_entities import AgentChatAppGenerateEntity, InvokeFrom
-from core.db.session_factory import create_session
+from core.db.session_factory import session_factory
 from core.helper.trace_id_helper import extract_trace_session_id_from_args
 from core.ops.ops_trace_manager import TraceQueueManager
 from factories import file_factory
@@ -210,7 +210,6 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
                 target=self._generate_worker,
                 kwargs={
                     "flask_app": current_app._get_current_object(),  # type: ignore
-                    "session": db.session(),
                     "context": context,
                     "application_generate_entity": application_generate_entity,
                     "queue_manager": queue_manager,
@@ -259,7 +258,7 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
 
                 # chatbot app
                 runner = AgentChatAppRunner()
-                with create_session() as session:
+                with session_factory.get_session_maker().begin() as session:
                     runner.run(
                         application_generate_entity=application_generate_entity,
                         queue_manager=queue_manager,
@@ -267,7 +266,6 @@ class AgentChatAppGenerator(MessageBasedAppGenerator):
                         message=message,
                         session=session,
                     )
-                    session.commit()
             except GenerateTaskStoppedError:
                 pass
             except InvokeAuthorizationError:

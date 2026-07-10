@@ -78,13 +78,15 @@ class TestAgentChatAppRunnerRun:
         mocker.patch.object(runner, "organize_prompt_messages", return_value=([], None))
         mocker.patch.object(runner, "moderation_for_inputs", return_value=(None, {}, "q"))
         annotation = mocker.MagicMock(id="anno", content="answer")
-        mocker.patch.object(runner, "query_app_annotations_to_reply", return_value=annotation)
+        annotation_query = mocker.patch.object(runner, "query_app_annotations_to_reply", return_value=annotation)
         mocker.patch.object(runner, "direct_output")
 
         queue_manager = mocker.MagicMock()
-        runner.run(generate_entity, queue_manager, mocker.MagicMock(), mocker.MagicMock(), mocker.MagicMock())
+        write_session = mocker.MagicMock()
+        runner.run(generate_entity, queue_manager, mocker.MagicMock(), mocker.MagicMock(), write_session)
 
         queue_manager.publish.assert_called_once()
+        assert annotation_query.call_args.kwargs["session"] is write_session
         runner.direct_output.assert_called_once()
 
     def test_run_hosting_moderation_short_circuits(self, runner: AgentChatAppRunner, mocker: MockerFixture):

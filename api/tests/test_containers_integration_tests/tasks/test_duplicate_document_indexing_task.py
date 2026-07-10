@@ -66,14 +66,14 @@ class TestDuplicateDocumentIndexingTasks:
         """Return the document batch passed to the runner."""
         return mock_external_service_dependencies["indexing_runner_instance"].run.call_args.args[0]
 
-    def _assert_documents_waiting(self, db_session_with_containers: Session, document_ids: list[str]) -> None:
-        """Assert target documents remain unchanged when indexing transaction rolls back."""
+    def _assert_documents_parsing(self, db_session_with_containers: Session, document_ids: list[str]) -> None:
+        """Assert the short status transaction remains committed when the runner exits early."""
         db_session_with_containers.expire_all()
         for doc_id in document_ids:
             updated_document = db_session_with_containers.scalar(select(Document).where(Document.id == doc_id).limit(1))
             assert updated_document is not None
-            assert updated_document.indexing_status == IndexingStatus.WAITING
-            assert updated_document.processing_started_at is None
+            assert updated_document.indexing_status == IndexingStatus.PARSING
+            assert updated_document.processing_started_at is not None
 
     def _create_test_dataset_and_documents(
         self, db_session_with_containers: Session, mock_external_service_dependencies, document_count=3
@@ -500,8 +500,8 @@ class TestDuplicateDocumentIndexingTasks:
         mock_external_service_dependencies["indexing_runner"].assert_called_once()
         mock_external_service_dependencies["indexing_runner_instance"].run.assert_called_once()
 
-        # The status update and runner execution share one transaction, so runner failure rolls back parsing state.
-        self._assert_documents_waiting(db_session_with_containers, document_ids)
+        # Parsing status is committed before the runner starts, so runner failure cannot roll it back.
+        self._assert_documents_parsing(db_session_with_containers, document_ids)
 
     def _test_duplicate_document_indexing_task_billing_sandbox_plan_batch_limit(
         self, db_session_with_containers: Session, mock_external_service_dependencies
@@ -868,9 +868,9 @@ class TestDuplicateDocumentIndexingTasks:
         for doc_id in document_ids:
             updated_document = db_session_with_containers.scalar(select(Document).where(Document.id == doc_id).limit(1))
             assert updated_document.is_paused is True
-            assert updated_document.indexing_status == IndexingStatus.WAITING
-            assert updated_document.display_status == "queuing"
-            assert updated_document.processing_started_at is None
+            assert updated_document.indexing_status == IndexingStatus.PARSING
+            assert updated_document.display_status == "paused"
+            assert updated_document.processing_started_at is not None
         mock_external_service_dependencies["indexing_runner_instance"].run.assert_called_once()
 
     def test_duplicate_document_indexing_document_is_paused(

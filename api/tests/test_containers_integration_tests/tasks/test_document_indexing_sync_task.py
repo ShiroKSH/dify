@@ -420,7 +420,7 @@ class TestDocumentIndexingSyncTask:
             select(Document).where(Document.id == context["document"].id).limit(1)
         )
         assert updated_document is not None
-        assert updated_document.indexing_status == IndexingStatus.COMPLETED
+        assert updated_document.indexing_status == IndexingStatus.PARSING
         assert updated_document.error is None
 
     def test_indexing_runner_general_error(self, db_session_with_containers: Session, mock_external_dependencies):

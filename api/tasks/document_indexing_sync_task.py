@@ -120,6 +120,8 @@ def document_indexing_sync_task(dataset_id: str, document_id: str):
                 return
 
             dataset = session.scalar(select(Dataset).where(Dataset.id == dataset_id).limit(1))
+            # End the read transaction before the external vector cleanup.
+            session.commit()
             if dataset:
                 try:
                     index_processor = IndexProcessorFactory(index_type).init_index_processor()
@@ -130,6 +132,7 @@ def document_indexing_sync_task(dataset_id: str, document_id: str):
                         delete_child_chunks=True,
                         session=session,
                     )
+                    session.commit()
                     logger.info(click.style(f"Cleaned vector index for document {document_id}", fg="green"))
                 except Exception:
                     logger.exception("Failed to clean vector index for document %s", document_id)
@@ -148,7 +151,8 @@ def document_indexing_sync_task(dataset_id: str, document_id: str):
 
             segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.document_id == document_id)
             session.execute(segment_delete_stmt)
-            session.flush()
+            # Make the source update and segment deletion visible before extraction.
+            session.commit()
 
             logger.info(click.style(f"Deleted segments for document {document_id}", fg="green"))
 

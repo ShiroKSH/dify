@@ -153,12 +153,13 @@ def _duplicate_document_indexing_task(dataset_id: str, document_ids: Sequence[st
                     if segment_ids:
                         segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.id.in_(segment_ids))
                         session.execute(segment_delete_stmt)
-                    session.flush()
+                    session.commit()
 
                 document.indexing_status = IndexingStatus.PARSING
                 document.processing_started_at = naive_utc_now()
                 session.add(document)
-            session.flush()
+            # Do not keep segment deletions or parsing status changes open during extraction.
+            session.commit()
 
             indexing_runner = IndexingRunner()
             indexing_runner.run(list(documents), session)

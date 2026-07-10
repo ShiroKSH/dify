@@ -47,6 +47,7 @@ from core.app.entities.app_invoke_entities import (
     UserFrom,
 )
 from core.app.llm.model_access import build_dify_model_access
+from core.db.session_factory import session_factory
 from core.ops.ops_trace_manager import TraceQueueManager
 from core.workflow.file_reference import build_file_reference, is_canonical_file_reference
 from extensions.ext_database import db
@@ -383,7 +384,6 @@ class AgentAppGenerator(MessageBasedAppGenerator):
     def _generate_worker(
         self,
         *,
-        session: Session,
         flask_app: Flask,
         context: contextvars.Context,
         application_generate_entity: AgentAppGenerateEntity,
@@ -414,16 +414,17 @@ class AgentAppGenerator(MessageBasedAppGenerator):
                     # Apply app-level input guards (content moderation + annotation
                     # reply) before reaching the Agent backend, mirroring the EasyUI
                     # chat / agent-chat runners. These can short-circuit the turn.
-                    app_model = db.session.get(App, app_config.app_id)
-                    if app_model is None:
-                        raise AgentAppGeneratorError("App not found")
-                    handled, query = self._run_input_guards(
-                        session=session,
-                        application_generate_entity=application_generate_entity,
-                        app_model=app_model,
-                        message=message,
-                        queue_manager=queue_manager,
-                    )
+                    with session_factory.get_session_maker().begin() as session:
+                        app_model = session.get(App, app_config.app_id)
+                        if app_model is None:
+                            raise AgentAppGeneratorError("App not found")
+                        handled, query = self._run_input_guards(
+                            session=session,
+                            application_generate_entity=application_generate_entity,
+                            app_model=app_model,
+                            message=message,
+                            queue_manager=queue_manager,
+                        )
                     if handled:
                         return
                     query = _append_prompt_file_mappings(

@@ -89,16 +89,20 @@ class IndexProcessor:
                 index_node_ids = [segment.index_node_id for segment in segments if segment.index_node_id]
 
         indexing_start_at = time.perf_counter()
+        # The metadata reads above must not keep a transaction open across vector I/O.
+        session.commit()
         # delete from vector index
         if index_node_ids:
             index_processor.clean(
                 dataset, index_node_ids, with_keywords=True, delete_child_chunks=True, session=session
             )
+            session.commit()
             segment_delete_stmt = delete(DocumentSegment).where(DocumentSegment.document_id == original_document_id)
             session.execute(segment_delete_stmt)
-            session.flush()
+            session.commit()
 
         index_processor.index(dataset, document, chunks, session)
+        session.commit()
         indexing_end_at = time.perf_counter()
 
         document.indexing_latency = indexing_end_at - indexing_start_at

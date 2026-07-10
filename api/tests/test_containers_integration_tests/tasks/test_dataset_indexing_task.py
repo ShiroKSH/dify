@@ -204,15 +204,6 @@ class TestDatasetIndexingTaskIntegration:
             assert expected_error_substring in updated.error
             assert updated.stopped_at is not None
 
-    def _assert_documents_waiting(self, db_session_with_containers: Session, document_ids: Sequence[str]) -> None:
-        """Assert target documents remain unchanged when indexing transaction rolls back."""
-        db_session_with_containers.expire_all()
-        for document_id in document_ids:
-            updated = self._query_document(db_session_with_containers, document_id)
-            assert updated is not None
-            assert updated.indexing_status == IndexingStatus.WAITING
-            assert updated.processing_started_at is None
-
     def _assert_all_opened_sessions_closed(self, session_close_tracker: dict) -> None:
         """Assert that every opened session is eventually closed."""
         opened = session_close_tracker["opened_sessions"]
@@ -418,7 +409,7 @@ class TestDatasetIndexingTaskIntegration:
 
         # Assert
         patched_external_dependencies["indexing_runner_instance"].run.assert_called_once()
-        self._assert_documents_waiting(db_session_with_containers, document_ids)
+        self._assert_documents_parsing(db_session_with_containers, document_ids)
 
     def test_document_paused_error_handling(self, db_session_with_containers: Session, patched_external_dependencies):
         """Handle DocumentIsPausedError and keep persisted state consistent."""
@@ -432,7 +423,7 @@ class TestDatasetIndexingTaskIntegration:
 
         # Assert
         patched_external_dependencies["indexing_runner_instance"].run.assert_called_once()
-        self._assert_documents_waiting(db_session_with_containers, document_ids)
+        self._assert_documents_parsing(db_session_with_containers, document_ids)
 
     def test_dataset_not_found_error_handling(self, patched_external_dependencies):
         """Exit gracefully when dataset does not exist."""
