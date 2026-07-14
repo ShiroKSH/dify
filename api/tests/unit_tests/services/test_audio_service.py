@@ -667,13 +667,11 @@ class TestAudioServiceTTS:
         statement = str(compiled)
         assert "messages.id" in statement
         assert "messages.app_id" in statement
-        assert "apps.id" in statement
-        assert "apps.tenant_id" in statement
+        assert "JOIN apps" not in statement
         assert "messages.from_end_user_id" in statement
         assert "messages.from_account_id" in statement
         assert message_id in compiled.params.values()
         assert app.id in compiled.params.values()
-        assert app.tenant_id in compiled.params.values()
         assert "end-user-1" in compiled.params.values()
         assert "account-1" in compiled.params.values()
         mock_model_instance.invoke_tts.assert_called_once_with(
